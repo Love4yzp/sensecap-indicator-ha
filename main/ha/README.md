@@ -41,8 +41,8 @@ synchronization seam restore its last accepted value.
 | `ha_switch.c` | UI command/Core adapter and MQTT switch/number adapter. Publishes unchanged MQTT state when connected and emits Core command results. |
 | `ha_mqtt.c` | HA MQTT client setup, configuration lifecycle, subscriptions, and model/view orchestration. |
 | `ha_config.c`, `ha_tls.c` | Legacy-compatible MQTT NVS blob, independent MQTT enable key, broker modal, and MQTT TLS trust settings. |
-| `ha_switch_sync.[ch]` | Existing generation, 200 ms debounce, stale-result, and local-result-timeout state machine. |
-| `ha_switch_screen.c` | Existing `switch_slot_t`, `widget_update_fn`, `suppress_post`, widgets, and LVGL timers. |
+| `ha_switch_sync.[ch]` | Generation, 200 ms debounce, stale-result, and local-result-timeout state machine. |
+| `ha_control_binding.[ch]` | Reusable `switch_slot_t` binding engine (`ha_control_update_fn`, `suppress_post`, `LV_EVENT_DELETE` cleanup, unbound-slot tolerance, LVGL timers) consumed by business pages in `main/pages/`. |
 | `native_config.[ch]` | Independent `native-enabled` and `native-psk` NVS settings plus strict base64 decoding; no server or secret logging. |
 | `native_api.[ch]` | Native public lifecycle/status API and Wi-Fi event subscription. |
 | `native_api_server.c` | Port 6053 server, two-client sessions, bounded TX queues, dirty-state delivery, keepalive, mDNS, and Core observer. |
@@ -57,9 +57,11 @@ View initialization still runs before model initialization:
 ```text
 indicator_ha_view_init()
   ha_config_view_init()
-  ha_switch_screen_create()
-    build the existing 8 control slots
+  ha_control_binding_init()
+    seed the 8 control slots in ha_switch_sync
     subscribe to VIEW_EVENT_HA_SWITCH_SET and VIEW_EVENT_HA_SWITCH_PUBLISH_RESULT
+pages_register_all()
+  business pages in main/pages/ create Flex/Grid widgets and bind slots 0..7 via ha_control_binding_bind_*()
 ```
 
 `indicator_model.c` then initializes the HA path and shared MQTT controller
@@ -176,6 +178,7 @@ python3 scripts/test_native_api_protocol.py
 python3 scripts/test_native_api_noise.py
 python3 scripts/test_ha_switch_sync.py
 python3 scripts/test_ha_switch_protocol.py
+python3 scripts/test_nav_and_binding_contract.py
 ```
 
 `scripts/test_native_api_integration.py` separately uses the pinned
@@ -196,8 +199,11 @@ separates these 46.6.0 client passes from real Home Assistant Container 2026.9.1
 It also records device mDNS, MQTT↔Native, lifecycle, fixed-issue, clean-build,
 and remaining untested results; do not infer unlisted HA/hardware passes.
 
-## Existing external-sensor limitation
+## External MQTT sensor hook (`VIEW_EVENT_HA_SENSOR`)
 
-`VIEW_EVENT_HA_SENSOR` still has no view consumer. MQTT external HA sensor values
-are not the four local Core sensors, and the existing external-sensor cards remain
-`N/A` until that separate UI path is implemented.
+Tile 2 (`main/pages/page_ha_mix.c`) displays live local RP2040 temperature and
+humidity via `VIEW_EVENT_SENSOR_DATA` so the mixed dashboard works immediately
+in zero-broker Native mode, MQTT mode, and the desktop simulator.
+`VIEW_EVENT_HA_SENSOR` remains intact as an optional MQTT hook for custom pages
+that want to display external MQTT sensor values; see
+[`docs/customize-template.md`](../../docs/customize-template.md).

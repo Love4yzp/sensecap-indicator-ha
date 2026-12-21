@@ -17,18 +17,21 @@ main/
   view_event/             Deep delivery module: semantic interface, policy, stats, and ESP Event adapter.
   lv_port.c               LVGL display/touch port. Owns lv_port_sem_take/give for LVGL thread safety.
 
-  nav/                    lv_tileview navigation for the main swipeable screens.
-  assets/                 LVGL 9 image/font descriptors used by handwritten screen components.
+  nav/                    Dynamic lv_tileview navigation host (NAV_TILE_MAX, nav_register_pages).
+  pages/                  Customizable business tile pages, page table (pages.c), and Flex/Grid style tokens (page_style.[ch]).
+  assets/                 LVGL 9 image/font descriptors shared by firmware and desktop simulator.
 
-  ha/                     Home Assistant domain: Entity Registry/Core, MQTT and Native adapters, Noise/mDNS, configuration, and screen widgets.
-  wifi/                   Wi-Fi domain: scanning, connection state, list/connect modals, status icon.
-  sensor/                 Built-in sensor cache/parser and sensor data view.
-  display/                LCD backlight, sleep mode, and display settings view.
+  ha/                     Home Assistant domain: Entity Registry/Core, MQTT and Native adapters, Noise/mDNS, broker modal, and reusable ha_control_binding.[ch].
+  wifi/                   Wi-Fi domain: scanning, connection state, list/connect modals, tile-0 status icon.
+  sensor/                 Built-in sensor model cache/parser (UI-free; display tiles live in pages/).
+  display/                LCD backlight, sleep mode, and display settings modal.
+  settings/               Settings modal overlay and dynamic per-tile gear buttons.
   rp2040/                 UART/COBS ingress from the RP2040 co-processor.
   btn/                    Physical button handling and per-press idempotency state.
   mqtt/                   Shared MQTT client lifecycle controller.
   storage/                NVS helpers.
   cmd/                    Serial command interface.
+  lvgl_health/            LVGL task heartbeat and stall diagnostics.
 
   util/
     cobs.*                COBS encode/decode for RP2040 UART framing.
@@ -49,9 +52,10 @@ app_main()
   4. indicator_view_init()
        nav_init()
        → indicator_display_view_init
-       → view_sensor_init
-       → indicator_wifi_view_init
-       → indicator_ha_view_init
+       → indicator_ha_view_init (ha_config_view_init + ha_control_binding_init)
+       → pages_register_all (page_style_init + nav_register_pages: ha_data, ha_ctrl, ha_mix)
+       → indicator_wifi_view_init (tile-0 status icon + Wi-Fi modal)
+       → settings_view_init (gear button on tiles 0..nav_get_tile_count()-1 + settings modal)
   5. indicator_model_init()
        indicator_nvs_init → indicator_btn_init → indicator_display_init
        → esp32_rp2040_init → indicator_sensor_init → indicator_cmd_init
@@ -59,7 +63,7 @@ app_main()
        → indicator_mqtt_init → indicator_wifi_model_init
 ```
 
-View initialization runs before model initialization in the current code. Screen components must tolerate initial empty state and update when model events arrive.
+View initialization runs before model initialization in the current code. Screen components must tolerate initial empty state and update when model events arrive. `sim/main.c` runs the same hardware-free view sequence (`nav_init` → `indicator_display_view_init` → `ha_control_binding_init` → `pages_register_all` → `indicator_wifi_view_init` → `settings_view_init`) against `sim/stubs/view_event_sim_adapter.c`.
 
 ---
 
@@ -130,10 +134,13 @@ transport does not reset Core.
   acceptance.
 
 `ha_switch_sync` remains the pure generation/debounce/result module.
-`ha_switch_screen.c` retains `switch_slot_t`, `widget_update_fn`, `suppress_post`,
-and one-shot LVGL timers. Toggle input submits immediately; arc and slider input
-uses a 200 ms quiet-period debounce. Core model state cancels pending local
-timers and is applied with command emission suppressed.
+`ha/ha_control_binding.c` owns `switch_slot_t`, `ha_control_update_fn`,
+`suppress_post`, `LV_EVENT_DELETE` teardown cleanup, unbound-slot tolerance,
+and one-shot LVGL timers. Business pages under `main/pages/` create their own
+Flex/Grid widgets and bind them via `ha_control_binding_bind_*()`. Toggle input
+submits immediately; arc and slider input uses a 200 ms quiet-period debounce.
+Core model state cancels pending local timers and is applied with command
+emission suppressed.
 
 A local command that Core accepts remains applied while MQTT or Home Assistant
 is offline; transport failure does not roll it back. View-event rejection,
@@ -198,8 +205,10 @@ Allowed LVGL ownership is intentionally narrow:
 | Area | LVGL access |
 |------|-------------|
 | `lv_port.[ch]` | Display/touch port and LVGL lock |
-| `nav/nav.[ch]` | Tileview/page-root containers |
-| `*_view.c` and `*_screen.c` files | Domain widgets and callbacks |
+| `nav/nav.[ch]` | Dynamic tileview/page-root containers |
+| `pages/*.[ch]` | Customizable business tile pages and shared style helpers |
+| `ha/ha_control_binding.[ch]` | Reusable HA widget binding and timers |
+| `*_view.c` and `*_screen.c` files | System modal widgets and callbacks |
 | model/controller files | No LVGL object ownership |
 
 ### LVGL health diagnostics
@@ -256,19 +265,23 @@ Before modifying a module, check its blast radius:
 | `ha/entity_registry.*`, `ha/entity_core.*` | Stable HA identities and all local authoritative state |
 | `ha/native_api*`, `ha/native_config.*` | HA wire compatibility, LAN exposure, and PSK security boundary |
 | `lv_port.c`, `components/bsp/` | Display/touch hardware behavior |
-| `nav/nav.c` | Main page container ownership |
-| `main/assets/` | Shared image/font descriptors |
+| `nav/nav.c` | Main page container ownership (never includes `pages/` or `ha/`) |
+| `pages/pages.c`, `pages/page_style.[ch]` | Template page table and shared Flex/Grid style tokens |
+| `main/assets/`, `sdkconfig.defaults`, `sim/lv_conf.h` | Shared image/font descriptors and 1:1 firmware/sim Montserrat font parity |
 
 Verifying changes:
 
 ```bash
-python3 scripts/dev_check.py --skip-build
+SIM_SMOKE_REQUIRE=1 python3 scripts/dev_check.py --skip-build
+python3 scripts/test_pages_layout_and_fonts.py
+python3 scripts/test_nav_and_binding_contract.py
 python3 scripts/test_entity_core.py
 python3 scripts/test_ha_transport_config.py
 python3 scripts/test_native_api_protocol.py
 python3 scripts/test_native_api_noise.py
 python3 scripts/test_ha_switch_sync.py       # pure HA generation/debounce state
 python3 scripts/test_ha_switch_protocol.py   # Core/UI plus unchanged MQTT wire contract
+./dev sim-shot                               # headless 480x480 PNG captures
 ./dev build                                  # full firmware build when needed
 ```
 
@@ -298,4 +311,10 @@ fallback. Requests and completions carry a view-owned scan generation.
 so an old result/failure/timeout cannot mutate a newer scan's pending state or
 timer.
 
-Adding a new page: add a tile in `nav/nav.h`, include the owning directory in `main/CMakeLists.txt`, build widgets in that domain's view/screen file, and call the view init function from `indicator_view.c`.
+Adding a new business page: run `./scripts/new_page.sh <name>` to generate
+`main/pages/page_<name>.[ch]` using `page_style.h` Flex/Grid helpers (zero
+`lv_obj_set_pos()` calls), then append one `nav_page_desc_t` row to
+`k_default_pages[]` in `main/pages/pages.c`. Both firmware and `sim/` pick up
+the page automatically. See `docs/customize-template.md` for full recipes and
+the Frozen Base vs Customizable Template boundary (`page-boundary-import` in
+`scripts/architecture_scan.py`).

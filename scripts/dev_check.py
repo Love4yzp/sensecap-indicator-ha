@@ -38,6 +38,7 @@ HOST_CHECKS: tuple[tuple[str, list[str]], ...] = (
     ("HA switch synchronization", ["python3", "scripts/test_ha_switch_sync.py"]),
     ("HA switch protocol", ["python3", "scripts/test_ha_switch_protocol.py"]),
     ("Nav and binding contract", ["python3", "scripts/test_nav_and_binding_contract.py"]),
+    ("Pages layout and font parity", ["python3", "scripts/test_pages_layout_and_fonts.py"]),
     ("COBS framing", ["python3", "scripts/test_cobs.py"]),
     ("Utility helpers", ["python3", "scripts/test_indicator_util.py"]),
     ("Sensor model parser & cache", ["python3", "scripts/test_sensor_model.py"]),

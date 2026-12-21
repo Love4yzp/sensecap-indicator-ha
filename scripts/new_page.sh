@@ -66,35 +66,44 @@ EOF
 
 #include "esp_log.h"
 #include "lv_port.h"
+#include "page_style.h"
 #include "view_data_types.h"
 #include "view_event.h"
-
-LV_FONT_DECLARE(ui_font_font0);
 
 static const char *TAG = "page_${SNAKE}";
 
 void page_${SNAKE}_create(lv_obj_t *tile) {
     /* Called by nav_add_page() while the LVGL lock is held. */
-    lv_obj_t *header = lv_obj_create(tile);
-    lv_obj_set_size(header, 480, 85);
-    lv_obj_set_pos(header, 0, 0);
-    lv_obj_remove_flag(header, LV_OBJ_FLAG_SCROLLABLE);
-    lv_obj_set_style_bg_opa(header, LV_OPA_TRANSP, LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_border_width(header, 0, LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_pad_all(header, 0, LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_t *content = page_create_shell(tile, "${CAMEL}");
 
-    lv_obj_t *title = lv_label_create(header);
-    lv_label_set_text(title, "${CAMEL}");
-    lv_obj_set_style_text_color(title, lv_color_hex(0xFFFFFF), LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_text_align(title, LV_TEXT_ALIGN_CENTER, LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_text_font(title, &ui_font_font0, LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_center(title);
+    /* LVGL 9 stores grid descriptor pointers; keep arrays static const. */
+    static const int32_t col_dsc[] = {
+        LV_GRID_FR(1),
+        LV_GRID_FR(1),
+        LV_GRID_TEMPLATE_LAST,
+    };
+    static const int32_t row_dsc[] = {
+        UI_CARD_HEIGHT_LG,
+        LV_GRID_TEMPLATE_LAST,
+    };
+    lv_obj_set_layout(content, LV_LAYOUT_GRID);
+    lv_obj_set_grid_dsc_array(content, col_dsc, row_dsc);
 
-    /* ── build your page UI here ─────────────────────────────────────────── */
-    lv_obj_t *label = lv_label_create(tile);
-    lv_label_set_text(label, "${CAMEL}");
-    lv_obj_set_style_text_color(label, lv_color_hex(0x9E9E9E), LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_center(label);
+    /* ── build your Flex/Grid cards here ────────────────────────────────── */
+    lv_obj_t *card = page_create_card(content, false);
+    lv_obj_set_grid_cell(card,
+                         LV_GRID_ALIGN_STRETCH, 0, 2,
+                         LV_GRID_ALIGN_STRETCH, 0, 1);
+    lv_obj_set_flex_flow(card, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_flex_align(card,
+                          LV_FLEX_ALIGN_CENTER,
+                          LV_FLEX_ALIGN_CENTER,
+                          LV_FLEX_ALIGN_CENTER);
+
+    page_create_label(card, "${CAMEL}", UI_FONT_VALUE,
+                      lv_color_hex(UI_COLOR_TEXT_PRIMARY));
+    page_create_label(card, "Edit main/pages/page_${SNAKE}.c", UI_FONT_LABEL,
+                      lv_color_hex(UI_COLOR_TEXT_MUTED));
     /* ────────────────────────────────────────────────────────────────────── */
 }
 
