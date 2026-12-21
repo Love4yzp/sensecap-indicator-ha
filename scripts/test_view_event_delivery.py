@@ -305,12 +305,152 @@ int main(void)
 """
 
 
+SUBSCRIBER_HEADROOM_HARNESS = r"""
+#include <assert.h>
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+#include "view_event.h"
+#include "view_event_adapter.h"
+
+static size_t pending_slots[32];
+static unsigned pending_count;
+
+bool view_event_adapter_init(void)
+{
+    pending_count = 0;
+    return true;
+}
+
+view_event_adapter_result_t view_event_adapter_post_command(
+    enum view_event_id id, const void *payload, size_t payload_size)
+{
+    (void)id;
+    (void)payload;
+    (void)payload_size;
+    return VIEW_EVENT_ADAPTER_OK;
+}
+
+view_event_adapter_result_t view_event_adapter_post_state(size_t slot)
+{
+    assert(pending_count < 32);
+    pending_slots[pending_count++] = slot;
+    return VIEW_EVENT_ADAPTER_OK;
+}
+
+void view_event_adapter_defer_state(size_t slot)
+{
+    assert(pending_count < 32);
+    pending_slots[pending_count++] = slot;
+}
+
+bool view_event_adapter_lock(uint32_t timeout_ms)
+{
+    (void)timeout_ms;
+    return true;
+}
+
+void view_event_adapter_unlock(void) {}
+
+static void drain_all(void)
+{
+    while (pending_count > 0) {
+        size_t slot = pending_slots[0];
+        for (unsigned i = 1; i < pending_count; i++) {
+            pending_slots[i - 1] = pending_slots[i];
+        }
+        pending_count--;
+        assert(view_event_internal_dispatch_state(slot));
+    }
+}
+
+struct sub_counter {
+    unsigned calls;
+    float last_value;
+};
+
+static void sensor_fanout_handler(
+    void *context, enum view_event_id id, const void *payload)
+{
+    assert(id == VIEW_EVENT_SENSOR_DATA);
+    assert(payload != NULL);
+    struct sub_counter *counter = (struct sub_counter *)context;
+    counter->calls++;
+    counter->last_value =
+        ((const struct view_data_sensor_data *)payload)->value;
+}
+
+static unsigned unrelated_calls;
+static void wifi_handler(
+    void *context, enum view_event_id id, const void *payload)
+{
+    (void)context;
+    (void)payload;
+    assert(id == VIEW_EVENT_WIFI_ST);
+    unrelated_calls++;
+}
+
+int main(void)
+{
+    /* 1. Verify full 64-subscriber headroom (>32) on one event and bounded overflow. */
+    assert(view_event_init());
+    struct sub_counter counters[64] = {0};
+    for (size_t i = 0; i < 64; i++) {
+        assert(view_event_subscribe(
+            VIEW_EVENT_SENSOR_DATA, sensor_fanout_handler, &counters[i]));
+    }
+    assert(!view_event_subscribe(
+        VIEW_EVENT_SENSOR_DATA, sensor_fanout_handler, &counters[0]));
+
+    struct view_data_sensor_data temp = {
+        .sensor_type = SHT41_SENSOR_TEMP,
+        .value = 23.5f,
+    };
+    assert(view_event_publish_state(
+               VIEW_EVENT_SENSOR_DATA, &temp, sizeof(temp)) ==
+           VIEW_EVENT_DELIVERY_ENQUEUED);
+    drain_all();
+    for (size_t i = 0; i < 64; i++) {
+        assert(counters[i].calls == 1);
+        assert(counters[i].last_value == 23.5f);
+    }
+
+    /* 2. Verify >32 mixed subscribers filter cleanly by event id. */
+    assert(view_event_init());
+    struct sub_counter mixed_counters[40] = {0};
+    unrelated_calls = 0;
+    for (size_t i = 0; i < 40; i++) {
+        assert(view_event_subscribe(
+            VIEW_EVENT_SENSOR_DATA, sensor_fanout_handler, &mixed_counters[i]));
+    }
+    for (size_t i = 0; i < 24; i++) {
+        assert(view_event_subscribe(VIEW_EVENT_WIFI_ST, wifi_handler, NULL));
+    }
+    assert(!view_event_subscribe(VIEW_EVENT_WIFI_ST, wifi_handler, NULL));
+
+    temp.value = 26.0f;
+    assert(view_event_publish_state(
+               VIEW_EVENT_SENSOR_DATA, &temp, sizeof(temp)) ==
+           VIEW_EVENT_DELIVERY_ENQUEUED);
+    drain_all();
+    for (size_t i = 0; i < 40; i++) {
+        assert(mixed_counters[i].calls == 1);
+        assert(mixed_counters[i].last_value == 26.0f);
+    }
+    assert(unrelated_calls == 0);
+
+    return 0;
+}
+"""
+
+
 class ViewEventDeliveryTests(unittest.TestCase):
-    def test_public_interface_handles_queue_pressure_without_blocking(self) -> None:
+    def _compile_and_run(self, harness_source: str, name: str) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            binary = Path(tmp) / "view_event_test"
-            harness = Path(tmp) / "view_event_test.c"
-            harness.write_text(textwrap.dedent(HARNESS), encoding="utf-8")
+            binary = Path(tmp) / name
+            harness = Path(tmp) / f"{name}.c"
+            harness.write_text(textwrap.dedent(harness_source), encoding="utf-8")
 
             subprocess.run(
                 [
@@ -332,6 +472,14 @@ class ViewEventDeliveryTests(unittest.TestCase):
                 check=True,
             )
             subprocess.run([str(binary)], cwd=ROOT, check=True, timeout=2)
+
+    def test_public_interface_handles_queue_pressure_without_blocking(self) -> None:
+        self._compile_and_run(HARNESS, "view_event_test")
+
+    def test_subscriber_table_supports_more_than_32_subscribers(self) -> None:
+        self._compile_and_run(
+            SUBSCRIBER_HEADROOM_HARNESS, "view_event_subscribers_test"
+        )
 
 
 if __name__ == "__main__":

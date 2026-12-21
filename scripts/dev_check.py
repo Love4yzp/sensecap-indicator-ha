@@ -19,6 +19,7 @@ HOST_CHECKS: tuple[tuple[str, list[str]], ...] = (
     ("Button press state", ["python3", "scripts/test_button_press_state.py"]),
     ("Wi-Fi scan worker", ["python3", "scripts/test_wifi_scan_worker.py"]),
     ("Wi-Fi scan UI state", ["python3", "scripts/test_wifi_scan_ui_state.py"]),
+    ("Wi-Fi IP view contract", ["python3", "scripts/test_wifi_ip_view_contract.py"]),
     ("Architecture scan unit tests", ["python3", "scripts/test_architecture_scan.py"]),
     ("Architecture scan", ["python3", "scripts/architecture_scan.py"]),
     ("Project knowledge", ["python3", "scripts/test_project_knowledge.py"]),
@@ -36,10 +37,12 @@ HOST_CHECKS: tuple[tuple[str, list[str]], ...] = (
     ("Native Noise wire format", ["python3", "scripts/test_native_api_noise.py"]),
     ("HA switch synchronization", ["python3", "scripts/test_ha_switch_sync.py"]),
     ("HA switch protocol", ["python3", "scripts/test_ha_switch_protocol.py"]),
+    ("Nav and binding contract", ["python3", "scripts/test_nav_and_binding_contract.py"]),
     ("COBS framing", ["python3", "scripts/test_cobs.py"]),
     ("Utility helpers", ["python3", "scripts/test_indicator_util.py"]),
     ("Sensor model parser & cache", ["python3", "scripts/test_sensor_model.py"]),
     ("RP2040 protocol constants", ["python3", "scripts/verify_rp2040_protocol.py"]),
+    ("SDL2 simulator headless smoke", ["python3", "scripts/test_sim_smoke.py"]),
 )
 
 

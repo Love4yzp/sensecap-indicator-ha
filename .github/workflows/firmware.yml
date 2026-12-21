@@ -27,8 +27,27 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
+      - name: Install simulator dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends cmake pkg-config libsdl2-dev
+
+      - name: Cache LVGL v9.6.0 for simulator
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/lvgl-v9.6.0
+          key: lvgl-v9.6.0-${{ runner.os }}
+
+      - name: Ensure LVGL v9.6.0 source
+        run: |
+          if [[ ! -f "${HOME}/.cache/lvgl-v9.6.0/CMakeLists.txt" ]]; then
+            mkdir -p "${HOME}/.cache"
+            rm -rf "${HOME}/.cache/lvgl-v9.6.0"
+            git clone --depth 1 --branch v9.6.0 https://github.com/lvgl/lvgl.git "${HOME}/.cache/lvgl-v9.6.0"
+          fi
+
       - name: Run no-hardware checks
-        run: python3 scripts/dev_check.py --skip-build
+        run: LVGL_DIR="${HOME}/.cache/lvgl-v9.6.0" SIM_SMOKE_REQUIRE=1 python3 scripts/dev_check.py --skip-build
 
   esp32:
     name: ESP32-S3 firmware
