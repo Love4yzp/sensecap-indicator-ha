@@ -221,12 +221,6 @@ button_handle_t button_create(const button_config_t *config)
         BTN_CHECK(ESP_OK == ret, "gpio button init failed", NULL);
         btn = button_create_com(cfg->active_level, button_gpio_get_key_level, (void *)cfg->gpio_num);
     } break;
-    case BUTTON_TYPE_ADC: {
-        const button_adc_config_t *cfg = &(config->adc_button_config);
-        ret = button_adc_init(cfg);
-        BTN_CHECK(ESP_OK == ret, "adc button init failed", NULL);
-        btn = button_create_com(1, button_adc_get_key_level, (void *)ADC_BUTTON_COMBINE(cfg->adc_channel, cfg->button_index));
-    } break;
 
     default:
         ESP_LOGE(TAG, "Unsupported button type");
@@ -245,9 +239,6 @@ esp_err_t button_delete(button_handle_t btn_handle)
     switch (btn->type) {
     case BUTTON_TYPE_GPIO:
         ret = button_gpio_deinit((int)(btn->usr_data));
-        break;
-    case BUTTON_TYPE_ADC:
-        ret = button_adc_deinit(ADC_BUTTON_SPLIT_CHANNEL(btn->usr_data), ADC_BUTTON_SPLIT_INDEX(btn->usr_data));
         break;
     default:
         break;

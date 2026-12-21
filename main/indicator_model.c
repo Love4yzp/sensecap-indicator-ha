@@ -41,17 +41,7 @@ int indicator_model_init(void) {
 	indicator_mqtt_init();
 	#endif
 	indicator_wifi_model_init();
-
 #endif
 
-#ifdef INDICATOR_LORAWAN_H
-	indicator_lorawan_init();
-	#ifdef CMD_H
-	indicator_cmd_init();
-	#endif
-#endif
-
-#ifdef INDICATOR_TERMINAL_H
-	indicator_terminal_init();
-#endif
+	return 0;
 }

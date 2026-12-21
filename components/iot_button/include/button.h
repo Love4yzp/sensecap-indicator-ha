@@ -14,7 +14,6 @@
 #ifndef _BUTTON_H_
 #define _BUTTON_H_
 
-#include "button_adc.h"
 #include "button_gpio.h"
 
 #ifdef __cplusplus
@@ -46,7 +45,6 @@ typedef enum {
  */
 typedef enum {
     BUTTON_TYPE_GPIO,
-    BUTTON_TYPE_ADC,
 } button_type_t;
 
 /**
@@ -57,7 +55,6 @@ typedef struct {
     button_type_t type;                           /**< button type, The corresponding button configuration must be filled */
     union {
         button_gpio_config_t gpio_button_config; /**< gpio button configuration */
-        button_adc_config_t adc_button_config;   /**< adc button configuration */
     }; /**< button configuration */
 } button_config_t;
 

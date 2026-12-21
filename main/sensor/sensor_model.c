@@ -1,4 +1,5 @@
 #include "sensor_model.h"
+#include <string.h>
 #include "esp_log.h"
 #include "esp_sntp.h"
 #include "freertos/semphr.h"
@@ -142,7 +143,7 @@ SensorData* get_current_sensor_data(SensorData* data, enum sensor_data_type type
  * @return int
  */
 int _sensor_data_parse_handle(uint8_t* p_data, ssize_t len) {
-	if(len < sizeof(float) + 1) // Length check
+	if(len < (ssize_t)(sizeof(float) + 1)) // Length check
 	{
 		// Handle error or return
 		return -1;

@@ -3,14 +3,9 @@
 
 from __future__ import annotations
 
-import subprocess
-import tempfile
-import textwrap
 import unittest
-from pathlib import Path
 
-
-ROOT = Path(__file__).resolve().parent.parent
+from host_test_helper import ROOT, compile_and_run_c_test
 
 
 HARNESS = r"""
@@ -62,28 +57,13 @@ int main(void)
 
 class WifiScanUiStateTests(unittest.TestCase):
     def test_stale_completions_cannot_pollute_later_scans(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            binary = Path(tmp) / "wifi_scan_ui_state_test"
-            harness = Path(tmp) / "wifi_scan_ui_state_test.c"
-            harness.write_text(textwrap.dedent(HARNESS), encoding="utf-8")
-            subprocess.run(
-                [
-                    "cc",
-                    "-std=c11",
-                    "-Wall",
-                    "-Wextra",
-                    "-Werror",
-                    "-I",
-                    str(ROOT / "main" / "wifi"),
-                    str(harness),
-                    str(ROOT / "main" / "wifi" / "wifi_scan_ui_state.c"),
-                    "-o",
-                    str(binary),
-                ],
-                cwd=ROOT,
-                check=True,
-            )
-            subprocess.run([str(binary)], cwd=ROOT, check=True, timeout=2)
+        compile_and_run_c_test(
+            HARNESS,
+            sources=[ROOT / "main" / "wifi" / "wifi_scan_ui_state.c"],
+            include_dirs=[ROOT / "main" / "wifi"],
+            timeout=2,
+            binary_name="wifi_scan_ui_state_test",
+        )
 
     def test_view_routes_all_scan_completions_through_generation_state(self) -> None:
         source = (ROOT / "main" / "wifi" / "wifi_view.c").read_text(
