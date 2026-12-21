@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import os
 import subprocess
 import tempfile
 import unittest
@@ -12,15 +13,22 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 SCRIPT = ROOT / "scripts" / "next_version.py"
 
+GIT_ENV = {
+    **os.environ,
+    "GIT_AUTHOR_NAME": "Version Test",
+    "GIT_AUTHOR_EMAIL": "version-test@example.invalid",
+    "GIT_COMMITTER_NAME": "Version Test",
+    "GIT_COMMITTER_EMAIL": "version-test@example.invalid",
+    "GIT_CONFIG_NOSYSTEM": "1",
+    "GIT_CONFIG_GLOBAL": os.devnull,
+}
+
 
 class NextVersionTests(unittest.TestCase):
     def setUp(self) -> None:
         self.temporary = tempfile.TemporaryDirectory()
         self.repo = Path(self.temporary.name)
         self.git("init", "-q", "-b", "main")
-        self.git("config", "user.name", "Version Test")
-        self.git("config", "user.email", "version-test@example.invalid")
-        self.counter = 0
 
     def tearDown(self) -> None:
         self.temporary.cleanup()
@@ -29,18 +37,14 @@ class NextVersionTests(unittest.TestCase):
         return subprocess.run(
             ["git", *args],
             cwd=self.repo,
+            env=GIT_ENV,
             text=True,
             capture_output=True,
             check=True,
         )
 
     def commit(self, message: str) -> None:
-        self.counter += 1
-        path = self.repo / "history.txt"
-        with path.open("a", encoding="utf-8") as output:
-            output.write(f"{self.counter}: {message}\n")
-        self.git("add", "history.txt")
-        self.git("commit", "-q", "-m", message)
+        self.git("commit", "--allow-empty", "-q", "-m", message)
 
     def tag(self, version: str) -> None:
         self.git("tag", "-a", version, "-m", version)
@@ -49,6 +53,7 @@ class NextVersionTests(unittest.TestCase):
         return subprocess.run(
             ["python3", str(SCRIPT)],
             cwd=self.repo,
+            env=GIT_ENV,
             text=True,
             capture_output=True,
         )

@@ -12,8 +12,6 @@ extern "C" {
 
 void lcd_panel_st7701s_init(void);
 
-void lcd_panel_gc9503np_init(void);
-
 #ifdef __cplusplus
 }
 #endif

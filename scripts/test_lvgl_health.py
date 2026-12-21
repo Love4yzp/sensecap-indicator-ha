@@ -3,14 +3,9 @@
 
 from __future__ import annotations
 
-import subprocess
-import tempfile
-import textwrap
 import unittest
-from pathlib import Path
 
-
-ROOT = Path(__file__).resolve().parent.parent
+from host_test_helper import ROOT, compile_and_run_c_test
 
 
 class LvglHealthTests(unittest.TestCase):
@@ -49,28 +44,13 @@ class LvglHealthTests(unittest.TestCase):
             return 0;
         }
         """
-        with tempfile.TemporaryDirectory() as tmp:
-            tmp_path = Path(tmp)
-            source = tmp_path / "lvgl_health_harness.c"
-            binary = tmp_path / "lvgl_health_harness"
-            source.write_text(textwrap.dedent(harness), encoding="utf-8")
-            subprocess.run(
-                [
-                    "cc",
-                    "-std=c11",
-                    "-Wall",
-                    "-Wextra",
-                    "-Werror",
-                    "-I",
-                    str(ROOT / "main" / "lvgl_health"),
-                    str(ROOT / "main" / "lvgl_health" / "lvgl_health_state.c"),
-                    str(source),
-                    "-o",
-                    str(binary),
-                ],
-                check=True,
-            )
-            subprocess.run([str(binary)], check=True, timeout=2)
+        compile_and_run_c_test(
+            harness,
+            sources=[ROOT / "main" / "lvgl_health" / "lvgl_health_state.c"],
+            include_dirs=[ROOT / "main" / "lvgl_health"],
+            timeout=2,
+            binary_name="lvgl_health_harness",
+        )
 
     def test_runtime_captures_the_actual_lvgl_task_and_never_reboots(self) -> None:
         runtime = (

@@ -1,46 +1,25 @@
 #!/usr/bin/env python3
 """Host behavior tests for the entity registry and authoritative entity core."""
 
-import subprocess
-import tempfile
-import textwrap
 import unittest
-from pathlib import Path
 
-
-ROOT = Path(__file__).resolve().parent.parent
+from host_test_helper import ROOT, compile_and_run_c_test
 
 
 class EntityCoreTests(unittest.TestCase):
     def compile_and_run(self, harness: str) -> None:
-        with tempfile.TemporaryDirectory() as tmpdir:
-            tmp = Path(tmpdir)
-            harness_path = tmp / "entity_core_harness.c"
-            binary_path = tmp / "entity_core_harness"
-            harness_path.write_text(textwrap.dedent(harness), encoding="utf-8")
-            subprocess.run(
-                [
-                    "cc",
-                    "-std=c11",
-                    "-Wall",
-                    "-Wextra",
-                    "-Werror",
-                    "-DENTITY_CORE_HOST_TEST",
-                    "-I",
-                    str(ROOT / "main"),
-                    "-I",
-                    str(ROOT / "main" / "ha"),
-                    str(ROOT / "main" / "ha" / "entity_registry.c"),
-                    str(ROOT / "main" / "ha" / "entity_core.c"),
-                    str(harness_path),
-                    "-pthread",
-                    "-lm",
-                    "-o",
-                    str(binary_path),
-                ],
-                check=True,
-            )
-            subprocess.run([str(binary_path)], check=True, timeout=5)
+        compile_and_run_c_test(
+            harness,
+            sources=[
+                ROOT / "main" / "ha" / "entity_registry.c",
+                ROOT / "main" / "ha" / "entity_core.c",
+            ],
+            include_dirs=[ROOT / "main", ROOT / "main" / "ha"],
+            defines=["ENTITY_CORE_HOST_TEST"],
+            ldflags=["-pthread", "-lm"],
+            timeout=5,
+            binary_name="entity_core_harness",
+        )
 
     def test_registry_has_unique_stable_identities_and_control_types(self):
         self.compile_and_run(

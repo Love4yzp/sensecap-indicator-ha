@@ -3,14 +3,9 @@
 
 from __future__ import annotations
 
-import subprocess
-import tempfile
-import textwrap
 import unittest
-from pathlib import Path
 
-
-ROOT = Path(__file__).resolve().parent.parent
+from host_test_helper import ROOT, compile_and_run_c_test
 
 
 HARNESS = r"""
@@ -78,29 +73,13 @@ class ButtonPressStateTests(unittest.TestCase):
     def test_shutdown_retries_until_accepted_and_factory_reset_once_per_press(
         self,
     ) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            binary = Path(tmp) / "button_press_state_test"
-            harness = Path(tmp) / "button_press_state_test.c"
-            harness.write_text(textwrap.dedent(HARNESS), encoding="utf-8")
-
-            subprocess.run(
-                [
-                    "cc",
-                    "-std=c11",
-                    "-Wall",
-                    "-Wextra",
-                    "-Werror",
-                    "-I",
-                    str(ROOT / "main" / "btn"),
-                    str(harness),
-                    str(ROOT / "main" / "btn" / "button_press_state.c"),
-                    "-o",
-                    str(binary),
-                ],
-                cwd=ROOT,
-                check=True,
-            )
-            subprocess.run([str(binary)], cwd=ROOT, check=True, timeout=2)
+        compile_and_run_c_test(
+            HARNESS,
+            sources=[ROOT / "main" / "btn" / "button_press_state.c"],
+            include_dirs=[ROOT / "main" / "btn"],
+            timeout=2,
+            binary_name="button_press_state_test",
+        )
 
     def test_factory_reset_notification_cannot_gate_local_reset(self) -> None:
         source = (ROOT / "main" / "btn" / "btn.c").read_text(encoding="utf-8")
