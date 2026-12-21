@@ -308,7 +308,8 @@ int settings_view_init(void)
 {
 	lv_port_sem_take();
 
-	for(int i = 0; i < NAV_TILE_COUNT; i++)
+	int count = nav_get_tile_count();
+	for (int i = 0; i < count; i++)
 	{
 		lv_obj_t *tile = nav_get_tile(i);
 		if(!tile)

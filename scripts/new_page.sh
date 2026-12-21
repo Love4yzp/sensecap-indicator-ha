@@ -1,17 +1,14 @@
 #!/usr/bin/env bash
 # zsh/dash compat: lowercase/uppercase via tr/awk
-# new_page.sh — scaffold a new LVGL page (tile or modal)
+# new_page.sh — scaffold a new LVGL page (tile under main/pages/ or modal)
 #
 # Usage:
 #   ./scripts/new_page.sh <name> [tile|modal]
 #
 # Examples:
-#   ./scripts/new_page.sh settings        # defaults to tile
-#   ./scripts/new_page.sh settings tile
-#   ./scripts/new_page.sh broker modal
-#
-# For a tile page, the script also prints the two lines you need to add
-# manually (nav.h constant + indicator_view.c call).
+#   ./scripts/new_page.sh weather        # defaults to tile -> main/pages/page_weather.[ch]
+#   ./scripts/new_page.sh weather tile
+#   ./scripts/new_page.sh broker modal   # floating overlay under main/broker/
 
 set -euo pipefail
 
@@ -20,8 +17,8 @@ TYPE="${2:-tile}"
 
 if [[ -z "$NAME" ]]; then
     echo "Usage: $0 <page_name> [tile|modal]"
-    echo "  tile  — full-screen tileview page (default)"
-    echo "  modal — floating overlay (settings dialog)"
+    echo "  tile  — full-screen tileview page in main/pages/ (default)"
+    echo "  modal — floating overlay dialog in main/<name>/"
     exit 1
 fi
 
@@ -32,71 +29,129 @@ fi
 
 # Derive names
 SNAKE="$(echo "$NAME" | tr '[:upper:]' '[:lower:]')"
-UPPER="$(echo "$NAME" | tr '[:lower:]' '[:upper:]')"
-CAMEL="$(echo "$SNAKE" | awk -F'_' '{for(i=1;i<=NF;i++) $i=toupper(substr($i,1,1)) substr($i,2); OFS=""; print}')"
-
-DIR="main/${SNAKE}"
-H="${DIR}/${SNAKE}_view.h"
-C="${DIR}/${SNAKE}_view.c"
-
-if [[ -d "$DIR" ]]; then
-    echo "Error: directory $DIR already exists"
+if [[ ! "$SNAKE" =~ ^[a-z][a-z0-9_]*$ ]]; then
+    echo "Error: page name '$NAME' must be a valid C identifier (letters, digits, underscores, starting with a letter)"
     exit 1
 fi
+UPPER="$(echo "$SNAKE" | tr '[:lower:]' '[:upper:]')"
+CAMEL="$(echo "$SNAKE" | awk -F'_' '{for(i=1;i<=NF;i++) $i=toupper(substr($i,1,1)) substr($i,2); OFS=""; print}')"
 
-mkdir -p "$DIR"
+# ── Tile page under main/pages/ ──────────────────────────────────────────────
+if [[ "$TYPE" == "tile" ]]; then
+    DIR="main/pages"
+    H="${DIR}/page_${SNAKE}.h"
+    C="${DIR}/page_${SNAKE}.c"
 
-# ── Header ──────────────────────────────────────────────────────────────────
-cat > "$H" <<EOF
-#pragma once
+    if [[ -e "$H" || -e "$C" ]]; then
+        echo "Error: $H or $C already exists"
+        exit 1
+    fi
 
-void ${SNAKE}_view_init(void);
+    mkdir -p "$DIR"
+
+    cat > "$H" <<EOF
+#ifndef PAGE_${UPPER}_H
+#define PAGE_${UPPER}_H
+
+#include "lvgl.h"
+
+void page_${SNAKE}_create(lv_obj_t *tile);
+void page_${SNAKE}_subscribe(void);
+
+#endif /* PAGE_${UPPER}_H */
 EOF
 
-# ── Source — tile ────────────────────────────────────────────────────────────
-if [[ "$TYPE" == "tile" ]]; then
-cat > "$C" <<EOF
-#include <string.h>
-#include "lvgl.h"
-#include "nav.h"
+    cat > "$C" <<EOF
+#include "page_${SNAKE}.h"
+
+#include "esp_log.h"
 #include "lv_port.h"
 #include "view_data_types.h"
 #include "view_event.h"
-#include "esp_log.h"
 
-static const char *TAG = "${SNAKE}_view";
+LV_FONT_DECLARE(ui_font_font0);
 
-void ${SNAKE}_view_init(void) {
-    lv_port_sem_take();
-    lv_obj_t *tile = nav_get_tile(NAV_TILE_${UPPER});
-    if (!tile) {
-        lv_port_sem_give();
-        ESP_LOGE(TAG, "tile NAV_TILE_${UPPER} not found — check NAV_TILE_COUNT in nav.h");
-        return;
-    }
+static const char *TAG = "page_${SNAKE}";
 
-    /* ── build your UI here ─────────────────────────────────────────────── */
+void page_${SNAKE}_create(lv_obj_t *tile) {
+    /* Called by nav_add_page() while the LVGL lock is held. */
+    lv_obj_t *header = lv_obj_create(tile);
+    lv_obj_set_size(header, 480, 85);
+    lv_obj_set_pos(header, 0, 0);
+    lv_obj_remove_flag(header, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_style_bg_opa(header, LV_OPA_TRANSP, LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_border_width(header, 0, LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_pad_all(header, 0, LV_PART_MAIN | LV_STATE_DEFAULT);
+
+    lv_obj_t *title = lv_label_create(header);
+    lv_label_set_text(title, "${CAMEL}");
+    lv_obj_set_style_text_color(title, lv_color_hex(0xFFFFFF), LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_text_align(title, LV_TEXT_ALIGN_CENTER, LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_text_font(title, &ui_font_font0, LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_center(title);
+
+    /* ── build your page UI here ─────────────────────────────────────────── */
     lv_obj_t *label = lv_label_create(tile);
     lv_label_set_text(label, "${CAMEL}");
+    lv_obj_set_style_text_color(label, lv_color_hex(0x9E9E9E), LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_center(label);
-    lv_obj_set_style_text_color(label, lv_color_hex(0xFFFFFF), LV_PART_MAIN);
-    /* ───────────────────────────────────────────────────────────────────── */
+    /* ────────────────────────────────────────────────────────────────────── */
+}
 
-    lv_port_sem_give();
-
-    /* register event listeners here if needed:
-    view_event_subscribe(VIEW_EVENT_XXX, _on_xxx, NULL);
-    */
-    ESP_LOGI(TAG, "init done");
+void page_${SNAKE}_subscribe(void) {
+    /* Optional: called by nav_add_page() OUTSIDE the LVGL lock.
+     * Register view_event_subscribe(...) callbacks here and wrap LVGL calls
+     * inside callbacks with lv_port_sem_take() / lv_port_sem_give().
+     * Or set .subscribe = NULL in main/pages/pages.c if unused. */
+    ESP_LOGI(TAG, "page '${SNAKE}' ready");
 }
 EOF
 
-# ── Source — modal ───────────────────────────────────────────────────────────
+    echo ""
+    echo "✓ Created: $H"
+    echo "✓ Created: $C"
+    echo ""
+    echo "━━━ Manual step required (1 file only) ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+    echo ""
+    echo "1. main/pages/pages.c — include the header and add 1 entry to k_default_pages[]:"
+    echo ""
+    echo "   #include \"page_${SNAKE}.h\""
+    echo ""
+    echo "   { .id = \"${SNAKE}\", .create = page_${SNAKE}_create, .subscribe = page_${SNAKE}_subscribe },"
+    echo "   /* (set .subscribe = NULL if this page does not subscribe to view_event) */"
+    echo ""
+    echo "   No edits needed in nav.h, CMakeLists.txt, indicator_view.c, or sim/main.c."
+    echo ""
+    echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+
+# ── Modal overlay under main/<name>/ ─────────────────────────────────────────
 else
-cat > "$C" <<EOF
+    DIR="main/${SNAKE}"
+    H="${DIR}/${SNAKE}_view.h"
+    C="${DIR}/${SNAKE}_view.c"
+
+    if [[ -d "$DIR" ]]; then
+        echo "Error: directory $DIR already exists"
+        exit 1
+    fi
+
+    mkdir -p "$DIR"
+
+    cat > "$H" <<EOF
+#pragma once
+
+void ${SNAKE}_view_init(void);
+void ${SNAKE}_view_show(void);
+void ${SNAKE}_view_hide(void);
+EOF
+
+    cat > "$C" <<EOF
+#include "${SNAKE}_view.h"
+
 #include <string.h>
 #include "lvgl.h"
 #include "lv_port.h"
+#include "sdkconfig.h"
 #include "view_data_types.h"
 #include "esp_log.h"
 
@@ -104,6 +159,7 @@ static const char *TAG = "${SNAKE}_view";
 static lv_obj_t *s_overlay = NULL;
 
 static void _on_close(lv_event_t *e) {
+    (void)e;
     if (s_overlay) lv_obj_add_flag(s_overlay, LV_OBJ_FLAG_HIDDEN);
 }
 
@@ -111,6 +167,7 @@ void ${SNAKE}_view_show(void) {
     if (!s_overlay) return;
     lv_port_sem_take();
     lv_obj_remove_flag(s_overlay, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_move_foreground(s_overlay);
     lv_port_sem_give();
 }
 
@@ -125,11 +182,13 @@ void ${SNAKE}_view_init(void) {
     lv_port_sem_take();
 
     s_overlay = lv_obj_create(lv_layer_top());
-    lv_obj_set_size(s_overlay, 480, 480);
-    lv_obj_set_style_bg_color(s_overlay, lv_color_hex(0x1A1A1A), LV_PART_MAIN);
+    lv_obj_set_size(s_overlay, CONFIG_LCD_EVB_SCREEN_WIDTH, CONFIG_LCD_EVB_SCREEN_HEIGHT);
+    lv_obj_set_style_bg_color(s_overlay, lv_color_hex(0x101418), LV_PART_MAIN);
     lv_obj_set_style_bg_opa(s_overlay, LV_OPA_COVER, LV_PART_MAIN);
     lv_obj_set_style_border_width(s_overlay, 0, LV_PART_MAIN);
     lv_obj_set_style_pad_all(s_overlay, 16, LV_PART_MAIN);
+    lv_obj_add_flag(s_overlay, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_remove_flag(s_overlay, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_GESTURE_BUBBLE);
     lv_obj_add_flag(s_overlay, LV_OBJ_FLAG_HIDDEN);
 
     /* ── close button ───────────────────────────────────────────────────── */
@@ -151,50 +210,10 @@ void ${SNAKE}_view_init(void) {
 }
 EOF
 
-# update header for modal to include show/hide
-cat > "$H" <<EOF
-#pragma once
-
-void ${SNAKE}_view_init(void);
-void ${SNAKE}_view_show(void);
-void ${SNAKE}_view_hide(void);
-EOF
-fi
-
-# ── Print next steps ─────────────────────────────────────────────────────────
-echo ""
-echo "✓ Created: $H"
-echo "✓ Created: $C"
-echo ""
-
-if [[ "$TYPE" == "tile" ]]; then
-    # Find current NAV_TILE_COUNT
-    COUNT=$(grep 'NAV_TILE_COUNT' main/nav/nav.h 2>/dev/null | grep -oE '[0-9]+' | tail -1)
-    COUNT="${COUNT:-?}"
-    if [[ "$COUNT" =~ ^[0-9]+$ ]]; then
-        NEW_IDX=$COUNT
-        NEXT=$((COUNT + 1))
-    else
-        NEW_IDX="?"
-        NEXT="?"
-    fi
-
-    echo "━━━ Manual steps required ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
     echo ""
-    echo "1. main/CMakeLists.txt — add \"${SNAKE}\" to DIRECTORIES_TO_INCLUDE:"
-    echo "   set(DIRECTORIES_TO_INCLUDE \"util\" \"ha\" ... \"${SNAKE}\")"
-    echo "   ⚠️  Without this, the .c files are silently excluded from the build."
+    echo "✓ Created: $H"
+    echo "✓ Created: $C"
     echo ""
-    echo "2. main/nav/nav.h — add BEFORE the COUNT line:"
-    echo "   #define NAV_TILE_${UPPER}  ${NEW_IDX}"
-    echo "   #define NAV_TILE_COUNT    ${NEXT}"
-    echo ""
-    echo "3. main/indicator_view.c — add:"
-    echo "   #include \"${SNAKE}/${SNAKE}_view.h\""
-    echo "   ${SNAKE}_view_init();"
-    echo ""
-    echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
-else
     echo "━━━ Manual steps required ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
     echo ""
     echo "1. main/CMakeLists.txt — add \"${SNAKE}\" to DIRECTORIES_TO_INCLUDE:"
@@ -212,4 +231,4 @@ else
 fi
 
 echo ""
-echo "Then verify: python3 scripts/architecture_scan.py && idf.py build"
+echo "Then verify: python3 scripts/dev_check.py --skip-build && ./dev sim"

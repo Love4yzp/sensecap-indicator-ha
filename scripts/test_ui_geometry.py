@@ -52,14 +52,26 @@ class UiGeometryTests(unittest.TestCase):
         nav_header = NAV_HEADER.read_text()
         settings_text = SETTINGS_VIEW.read_text()
 
-        self.assertIn("#define NAV_TILE_COUNT    3", nav_header)
+        self.assertNotIn("NAV_TILE_COUNT", nav_header)
+        self.assertIn("#define NAV_TILE_MAX", nav_header)
+        self.assertIn("nav_add_page(", nav_header)
+        self.assertIn("nav_register_pages(", nav_header)
+        self.assertIn("nav_get_tile_count(", nav_header)
         self.assertNotIn("NAV_TILE_SETTINGS", nav_header)
+        self.assertNotIn("NAV_TILE_COUNT", settings_text)
+        self.assertIn("nav_get_tile_count()", settings_text)
         self.assertIn("LV_SYMBOL_SETTINGS", settings_text)
         self.assertIn("lv_obj_set_align(button, LV_ALIGN_TOP_LEFT)", settings_text)
         self.assertIn("lv_obj_add_flag(s_settings_modal, LV_OBJ_FLAG_CLICKABLE)", settings_text)
         self.assertIn("LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_GESTURE_BUBBLE", settings_text)
         self.assertIn("SCREEN_DISPLAY_MODAL", settings_text)
         self.assertIn("SCREEN_BROKER_MODAL", settings_text)
+
+    def test_wifi_status_icon_uses_first_registered_tile(self) -> None:
+        text = WIFI_VIEW.read_text()
+
+        self.assertIn("nav_get_tile(0)", text)
+        self.assertNotIn("nav_get_tile(NAV_TILE_HA_DATA)", text)
 
     def test_settings_modal_preserves_subscreen_back_stack_and_shows_ip(self) -> None:
         settings_text = SETTINGS_VIEW.read_text()
