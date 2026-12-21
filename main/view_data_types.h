@@ -32,6 +32,7 @@ struct view_data_wifi_st {
     bool    is_network; /* Public Internet ping result, independent of has_ip. */
     char    ssid[33];
     int8_t  rssi;
+    char    ip[16];    /* NUL-terminated IPv4 string; "" when !has_ip. */
 };
 
 struct view_data_wifi_config {

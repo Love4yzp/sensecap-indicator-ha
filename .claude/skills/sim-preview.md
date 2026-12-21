@@ -1,37 +1,64 @@
-# sim-preview — Headless screenshot of the PC simulator
+# sim-preview — Cross-platform headless screenshot of the PC simulator
 
-Invoke this skill to render the current 480×480 UI without a display, window focus, or human input.
+Invoke this skill to render the current 480×480 LVGL 9.6.0 UI on Linux or macOS
+without a physical display, window focus, or external image conversion tools.
 
-The simulator has a headless mode: when `SIM_SCREENSHOT=<path.bmp>` is set, it
-runs a ~1.3 s warm-up (so mock WiFi + the first 1 Hz sensor update fire and
-LVGL lays out), calls `lv_snapshot_take` on the active screen, writes a BMP,
-and exits on its own. The skill converts BMP → PNG via macOS `sips` (built-in,
-no extra deps).
+The simulator supports headless rendering under `SDL_VIDEODRIVER=dummy` and
+writes 480×480 PNG files directly when `SIM_SCREENSHOT=<path.png>` is set
+(compositing `lv_screen_active()` with `lv_layer_top()` by default so top-layer
+modals like Settings render cleanly).
 
-## Steps
+## Quick Capture (all 4 screens)
 
-1. **Build** (incremental; ~1 s if nothing changed):
+From the repository root:
+
+```bash
+./dev sim-shot
+```
+
+This builds `sim/` (automatically reusing `managed_components/lvgl__lvgl` if
+present, or fetching LVGL `v9.6.0` otherwise) and writes 4 PNGs under
+`sim/build/screenshots/`:
+
+- `tile0.png` — Tile 0 (`Home Assistant Data` sensor grid)
+- `tile1.png` — Tile 1 (`HA Control` switches, arc, slider)
+- `tile2.png` — Tile 2 (`Home Assistant` mixed sensors + controls)
+- `settings.png` — Settings modal (`IP: 192.168.1.42`, WiFi, Display, Broker)
+
+Pass `-o <dir>` to write screenshots to another directory, or `--lvgl-dir <path>`
+to point at an existing local LVGL 9.6.0 checkout.
+
+## Manual Build & Single-Screen Capture
+
+1. **Configure and build** (incremental; auto-uses `managed_components/lvgl__lvgl` when present):
    ```bash
-   cmake -S sim -B sim/build && cmake --build sim/build -j4
+   cmake -S sim -B sim/build && cmake --build sim/build --parallel
    ```
-   If the build fails, report the compiler errors and stop.
-
-2. **Render** (the binary exits by itself after writing the BMP):
+   To specify a custom local LVGL path (offline builds):
    ```bash
-   SIM_SCREENSHOT=/tmp/sim_preview.bmp ./sim/build/sensecap_sim
+   cmake -S sim -B sim/build -DLVGL_DIR=/path/to/lvgl && cmake --build sim/build --parallel
    ```
 
-3. **Convert** to PNG so the Read tool can display it:
+2. **Render a single screen headlessly** (exits automatically after saving PNG):
    ```bash
-   sips -s format png /tmp/sim_preview.bmp --out /tmp/sim_preview.png >/dev/null
+   SDL_VIDEODRIVER=dummy SIM_TILE=0 SIM_SCREENSHOT=/tmp/sim_tile0.png ./sim/build/sensecap_sim
+   SDL_VIDEODRIVER=dummy SIM_TILE=1 SIM_SCREENSHOT=/tmp/sim_tile1.png ./sim/build/sensecap_sim
+   SDL_VIDEODRIVER=dummy SIM_TILE=2 SIM_SCREENSHOT=/tmp/sim_tile2.png ./sim/build/sensecap_sim
+   SDL_VIDEODRIVER=dummy SIM_OPEN_SETTINGS=1 SIM_SCREENSHOT=/tmp/sim_settings.png ./sim/build/sensecap_sim
    ```
 
-4. **View**: use the `Read` tool on `/tmp/sim_preview.png`.
+3. **View**: inspect the resulting `.png` file directly with the file/image viewer (`Read`).
 
-## Notes
+## Interactive Simulator
 
-- Run from the repo root (`/Users/spencer/conductor/repos/sensecap-indicator-ha`).
-- An SDL window briefly opens (the LVGL SDL driver needs a registered display) and closes when the binary exits. Independent of focus — `lv_snapshot_take` reads the LVGL framebuffer, not the screen.
-- Output is always 480×480 ARGB8888 (matches the real hardware LCD).
-- To capture a different screen state, post events first (e.g. modify `sim/mock/mock_sensors.c` to inject specific values) and rebuild.
-- The warm-up is 1300 ms — change `SCREENSHOT_WARMUP_MS` in `sim/lv_port_sim.c` if a slower transition needs more time.
+```bash
+./dev sim
+```
+
+## Environment Variables
+
+- `SDL_VIDEODRIVER=dummy`: headless SDL2 backend (no X11/Wayland/Aqua window required).
+- `SIM_TILE=0|1|2`: jump immediately (`LV_ANIM_OFF`) to the specified nav tile before rendering.
+- `SIM_OPEN_SETTINGS=1`: open the Settings modal on `lv_layer_top()`.
+- `SIM_SCREENSHOT=<path>`: write screenshot and exit (`.png` by default; `.bmp` still supported).
+- `SIM_SCREENSHOT_LAYER=composite|active|top`: select composited (default), active screen only, or top layer only.

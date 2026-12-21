@@ -64,10 +64,12 @@ class UiGeometryTests(unittest.TestCase):
     def test_settings_modal_preserves_subscreen_back_stack_and_shows_ip(self) -> None:
         settings_text = SETTINGS_VIEW.read_text()
 
-        self.assertIn('#include "esp_netif.h"', settings_text)
+        self.assertNotIn('#include "esp_netif.h"', settings_text)
+        self.assertNotIn("esp_netif_get_handle_from_ifkey", settings_text)
+        self.assertIn("VIEW_EVENT_WIFI_ST", settings_text)
+        self.assertIn("view_event_subscribe", settings_text)
         self.assertIn("static lv_obj_t *s_settings_ip_label = NULL;", settings_text)
         self.assertIn("settings_refresh_ip_label();", settings_text)
-        self.assertIn('esp_netif_get_handle_from_ifkey("WIFI_STA_DEF")', settings_text)
         self.assertIn('"IP: not connected"', settings_text)
 
         post_screen_start = settings_text.index("static bool settings_post_screen")

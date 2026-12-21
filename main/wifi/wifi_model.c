@@ -3,6 +3,8 @@
 #include "view_event.h"
 #include "esp_log.h"
 
+#include <stdio.h>
+
 #include "freertos/FreeRTOS.h"
 #include "freertos/event_groups.h"
 #include "esp_system.h"
@@ -112,6 +114,7 @@ static void _wifi_event_handler(void* arg, esp_event_base_t event_base, int32_t 
 			st.is_connecting = false;
 			st.has_ip = false;
 			st.is_network = false;
+			st.ip[0] = '\0';
 			_wifi_st_set(&st);
 
 			view_event_publish_state(
@@ -174,11 +177,22 @@ static void _ip_event_handler(void* arg, esp_event_base_t event_base, int32_t ev
 		struct view_data_wifi_st st;
 		_wifi_st_get(&st);
 		wifi_model_state_got_ip(&st);
+		snprintf(st.ip, sizeof(st.ip), IPSTR, IP2STR(&event->ip_info.ip));
 		_wifi_st_set(&st);
 		view_event_publish_state(
 			VIEW_EVENT_WIFI_ST, &st, sizeof(struct view_data_wifi_st));
 
 		xSemaphoreGive(_g_net_check_sem);
+	}
+	else if(event_id == IP_EVENT_STA_LOST_IP)
+	{
+		ESP_LOGI(TAG, "lost ip");
+		struct view_data_wifi_st st;
+		_wifi_st_get(&st);
+		wifi_model_state_lost_ip(&st);
+		_wifi_st_set(&st);
+		view_event_publish_state(
+			VIEW_EVENT_WIFI_ST, &st, sizeof(struct view_data_wifi_st));
 	}
 }
 
@@ -280,6 +294,10 @@ static void _ping_end(esp_ping_handle_t hdl, void* args) {
 	struct view_data_wifi_st st;
 	_wifi_st_get(&st);
 	st.is_network = st.has_ip && received > 0;
+	if(!st.has_ip)
+	{
+		st.ip[0] = '\0';
+	}
 	_wifi_st_set(&st);
 	view_event_publish_state(
 		VIEW_EVENT_WIFI_ST, &st, sizeof(struct view_data_wifi_st));
@@ -426,12 +444,16 @@ int indicator_wifi_model_init(void) {
 
 	esp_event_handler_instance_t instance_any_id;
 	esp_event_handler_instance_t instance_got_ip;
+	esp_event_handler_instance_t instance_lost_ip;
 
 	ESP_ERROR_CHECK(
 		esp_event_handler_instance_register(WIFI_EVENT, ESP_EVENT_ANY_ID, &_wifi_event_handler, 0, &instance_any_id));
 
 	ESP_ERROR_CHECK(
 		esp_event_handler_instance_register(IP_EVENT, IP_EVENT_STA_GOT_IP, &_ip_event_handler, 0, &instance_got_ip));
+
+	ESP_ERROR_CHECK(
+		esp_event_handler_instance_register(IP_EVENT, IP_EVENT_STA_LOST_IP, &_ip_event_handler, 0, &instance_lost_ip));
 
 	ESP_ERROR_CHECK(view_event_subscribe(
 		VIEW_EVENT_WIFI_LIST_REQ, _view_event_handler, NULL) ? ESP_OK : ESP_FAIL);

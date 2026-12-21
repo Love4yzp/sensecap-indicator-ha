@@ -1,10 +1,10 @@
 #include "settings_view.h"
 
 #include <stdio.h>
+#include <string.h>
 
-#include "esp_event.h"
+#include "esp_err.h"
 #include "esp_log.h"
-#include "esp_netif.h"
 #include "lv_port.h"
 #include "nav.h"
 #include "sdkconfig.h"
@@ -19,6 +19,7 @@ static const char *TAG = "settings-view";
 
 static lv_obj_t *s_settings_modal = NULL;
 static lv_obj_t *s_settings_ip_label = NULL;
+static char s_cached_ip[16] = "";
 
 static void settings_refresh_ip_label(void)
 {
@@ -27,20 +28,42 @@ static void settings_refresh_ip_label(void)
 		return;
 	}
 
-	esp_netif_t *netif = esp_netif_get_handle_from_ifkey("WIFI_STA_DEF");
-	esp_netif_ip_info_t ip_info = {0};
-
-	if(netif && esp_netif_get_ip_info(netif, &ip_info) == ESP_OK &&
-	   ip_info.ip.addr != 0)
+	if(s_cached_ip[0] != '\0')
 	{
 		char buf[40];
-		snprintf(buf, sizeof(buf), "IP: " IPSTR, IP2STR(&ip_info.ip));
+		snprintf(buf, sizeof(buf), "IP: %s", s_cached_ip);
 		lv_label_set_text(s_settings_ip_label, buf);
 	}
 	else
 	{
 		lv_label_set_text(s_settings_ip_label, "IP: not connected");
 	}
+}
+
+static void settings_view_event_handler(
+	void *handler_args, enum view_event_id id, const void *event_data)
+{
+	(void)handler_args;
+	if(id != VIEW_EVENT_WIFI_ST || !event_data)
+	{
+		return;
+	}
+
+	const struct view_data_wifi_st *wifi_st =
+		(const struct view_data_wifi_st *)event_data;
+
+	lv_port_sem_take();
+	if(wifi_st->has_ip && wifi_st->ip[0] != '\0')
+	{
+		snprintf(s_cached_ip, sizeof(s_cached_ip), "%.*s",
+				 (int)(sizeof(s_cached_ip) - 1), wifi_st->ip);
+	}
+	else
+	{
+		s_cached_ip[0] = '\0';
+	}
+	settings_refresh_ip_label();
+	lv_port_sem_give();
 }
 
 static void settings_hide_modal(void)
@@ -298,6 +321,10 @@ int settings_view_init(void)
 	}
 
 	settings_create_modal();
+	settings_refresh_ip_label();
 	lv_port_sem_give();
+
+	ESP_ERROR_CHECK(view_event_subscribe(
+		VIEW_EVENT_WIFI_ST, settings_view_event_handler, NULL) ? ESP_OK : ESP_FAIL);
 	return 0;
 }

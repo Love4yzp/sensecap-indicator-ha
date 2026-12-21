@@ -4,9 +4,8 @@
 #include <stdlib.h>
 
 int wifi_rssi_level_get(int rssi) {
-    if (rssi >= -55) return 4;
-    if (rssi >= -67) return 3;
-    if (rssi >= -79) return 2;
+    if (rssi > -66) return 3;
+    if (rssi > -88) return 2;
     return 1;
 }
 
