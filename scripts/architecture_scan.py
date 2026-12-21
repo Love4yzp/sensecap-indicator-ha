@@ -95,14 +95,15 @@ VIEW_FILE_PATTERNS = (
     re.compile(r"(^|/)indicator_.*_view\.c$"),
     re.compile(r"(^|/)indicator_view\.c$"),
     re.compile(r"(^|/)ha/ha_config\.c$"),
+    re.compile(r"(^|/)ha/ha_control_binding\.[ch]$"),
     re.compile(r"(^|/)ha/ha_.*_screen\.c$"),
     re.compile(r"(^|/)wifi/wifi_view\.c$"),
     re.compile(r"(^|/)wifi/wifi_.*_screen\.c$"),
-    re.compile(r"(^|/)sensor/sensor_view\.c$"),
     re.compile(r"(^|/)display/display_view\.c$"),
     re.compile(r"(^|/)settings/settings_view\.c$"),
     re.compile(r"(^|/)lv_port\.[ch]$"),
     re.compile(r"(^|/)nav/nav\.[ch]$"),
+    re.compile(r"(^|/)pages/.*\.[ch]$"),
     re.compile(r"(^|/)ui(/|$)"),
 )
 
@@ -118,7 +119,9 @@ MODEL_FILE_PATTERNS = (
 LVGL_CALL_RE = re.compile(r"\b(lv_[a-zA-Z0-9_]+)\s*\(")
 EVENT_ENUM_RE = re.compile(r"^\s*(VIEW_EVENT_[A-Z0-9_]+)\s*(?:=.*?)?,?\s*(?://\s*(.*))?$")
 MODEL_UI_INCLUDE_RE = re.compile(r"#\s*include\s*[<\"](?:ui/)?ui\.h[>\"]")
-HA_SWITCH_SCREEN_UI_INCLUDE_RE = re.compile(r"#\s*include\s*[<\"](?:ui/)?(?:ui|ui_helpers)\.h[>\"]")
+HA_SWITCH_SCREEN_UI_INCLUDE_RE = re.compile(
+    r"#\s*include\s*[<\"](?:[^>\"]*/)?(?:ui|ui_helpers)\.h[>\"]"
+)
 HA_SWITCH_SCREEN_GLOBAL_RE = re.compile(r"\bui_switch(?:[0-9]|_btn3)\w*\b")
 BSP_INCLUDE_RE = re.compile(r"#\s*include\s+[<\"](bsp_[^>\"]+)[>\"]")
 SERVICE_CALLBACK_RE = re.compile(r"\b([a-zA-Z0-9_]+_register_(?:cb|callback))\s*\(")
@@ -129,6 +132,15 @@ WIFI_SCAN_PRIVATE_INCLUDE_RE = re.compile(
     r"#\s*include\s*[<\"][^>\"]*wifi_scan_worker_adapter\.h[>\"]"
 )
 C_INCLUDE_DIRECTIVE_RE = re.compile(r"^\s*#\s*include\b")
+C_INCLUDE_TARGET_RE = re.compile(r"^\s*#\s*include\s*[<\"]([^>\"]+)[>\"]")
+NAV_FORBIDDEN_INCLUDE_DIR_RE = re.compile(r"(^|/)(?:pages|ha)/")
+NAV_FORBIDDEN_INCLUDE_NAME_RE = re.compile(
+    r"^(?:pages\.h|page_.*\.h|ha\.h|ha_.*\.h|entity_core\.h|entity_registry\.h|native_api.*\.h|native_config\.h)$"
+)
+PAGE_FORBIDDEN_INCLUDE_DIR_RE = re.compile(r"(^|/)driver/[^/]+\.h$")
+PAGE_FORBIDDEN_INCLUDE_NAME_RE = re.compile(
+    r"^(?:mqtt_client\.h|esp_wifi(?:_[^/]+)?\.h|esp_netif(?:_[^/]+)?\.h|bsp_.*\.h|native_api.*\.h|entity_core\.h)$"
+)
 VIEW_EVENT_LEGACY_TRANSPORT_RE = re.compile(
     r"\b(view_event_handle|VIEW_EVENT_BASE)\b"
 )
@@ -208,6 +220,28 @@ def private_include_lines(
         ):
             lines.append(line)
     return lines
+
+
+def iter_include_targets(text: str, code_text: str) -> list[tuple[int, str]]:
+    """Return (line_number, include_target) for real C #include directives."""
+    targets: list[tuple[int, str]] = []
+    for line, (source_line, masked_line) in enumerate(
+        zip(text.splitlines(), code_text.splitlines()), start=1
+    ):
+        if not C_INCLUDE_DIRECTIVE_RE.match(masked_line):
+            continue
+        hash_pos = masked_line.find("#")
+        match = C_INCLUDE_TARGET_RE.match(source_line[hash_pos:])
+        if match:
+            targets.append((line, match.group(1).strip()))
+    return targets
+
+
+def _domain_header_names(subdir: str) -> set[str]:
+    domain_dir = ROOT / "main" / subdir
+    if not domain_dir.is_dir():
+        return set()
+    return {path.name for path in domain_dir.rglob("*.h") if path.is_file()}
 
 
 def rel_key(path: Path) -> str:
@@ -351,26 +385,75 @@ def scan_model_ui_includes(path: Path, text: str, findings: list[Finding]) -> No
 
 
 def scan_ha_switch_squareline_bindings(path: Path, text: str, findings: list[Finding]) -> None:
-    if rel_key(path) != "main/ha/ha_switch_screen.c":
+    rel = rel_key(path)
+    if (
+        rel not in {
+            "main/ha/ha_switch_screen.c",
+            "main/ha/ha_control_binding.c",
+            "main/ha/ha_control_binding.h",
+        }
+        and not rel.startswith("main/pages/")
+    ):
         return
-    for match in HA_SWITCH_SCREEN_UI_INCLUDE_RE.finditer(text):
+    code_text = mask_c_non_code(text)
+    for line in private_include_lines(text, code_text, HA_SWITCH_SCREEN_UI_INCLUDE_RE):
+        add_finding(
+            findings,
+            path,
+            line,
+            "ha-switch-squareline-binding",
+            "HA bindings and business pages must create their own widgets without SquareLine UI headers",
+        )
+    for match in HA_SWITCH_SCREEN_GLOBAL_RE.finditer(code_text):
         line = line_number(text, match.start())
         add_finding(
             findings,
             path,
             line,
             "ha-switch-squareline-binding",
-            "ha_switch_screen must create its own widgets without SquareLine UI headers",
+            "HA bindings and business pages must bind local widget handles, not SquareLine switch globals",
         )
-    for match in HA_SWITCH_SCREEN_GLOBAL_RE.finditer(text):
-        line = line_number(text, match.start())
-        add_finding(
-            findings,
-            path,
-            line,
-            "ha-switch-squareline-binding",
-            "ha_switch_screen must bind local widget handles, not SquareLine switch globals",
-        )
+
+
+def scan_page_boundary_imports(path: Path, text: str, findings: list[Finding]) -> None:
+    """Enforce base-vs-business-page import boundaries."""
+    rel = rel_key(path)
+    if rel in {"main/nav/nav.c", "main/nav/nav.h"}:
+        code_text = mask_c_non_code(text)
+        forbidden_names = _domain_header_names("pages") | _domain_header_names("ha")
+        for line, target in iter_include_targets(text, code_text):
+            normalized = target.replace("\\", "/")
+            basename = normalized.rsplit("/", 1)[-1]
+            if (
+                NAV_FORBIDDEN_INCLUDE_DIR_RE.search(normalized)
+                or basename in forbidden_names
+                or NAV_FORBIDDEN_INCLUDE_NAME_RE.match(basename)
+            ):
+                add_finding(
+                    findings,
+                    path,
+                    line,
+                    "page-boundary-import",
+                    f"nav must not include pages/ or ha/ header '{target}'",
+                )
+        return
+
+    if rel.startswith("main/pages/"):
+        code_text = mask_c_non_code(text)
+        for line, target in iter_include_targets(text, code_text):
+            normalized = target.replace("\\", "/")
+            basename = normalized.rsplit("/", 1)[-1]
+            if (
+                PAGE_FORBIDDEN_INCLUDE_DIR_RE.search(normalized)
+                or PAGE_FORBIDDEN_INCLUDE_NAME_RE.match(basename)
+            ):
+                add_finding(
+                    findings,
+                    path,
+                    line,
+                    "page-boundary-import",
+                    f"business page must not include hardware/transport internal header '{target}'",
+                )
 
 
 def scan_lvgl_calls(path: Path, text: str, findings: list[Finding]) -> None:
@@ -535,6 +618,7 @@ def scan() -> list[Finding]:
         text = path.read_text(encoding="utf-8", errors="ignore")
         scan_model_ui_includes(path, text, findings)
         scan_ha_switch_squareline_bindings(path, text, findings)
+        scan_page_boundary_imports(path, text, findings)
         scan_lvgl_calls(path, text, findings)
         scan_shared_bsp_includes(path, text, findings)
         scan_event_payload_comments(path, text, findings)

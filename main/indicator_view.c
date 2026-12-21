@@ -12,16 +12,16 @@ int indicator_view_init(void) {
 	indicator_display_view_init();
 #endif
 
-#ifdef SENSOR_H
-	view_sensor_init();
+#ifdef HA_H
+	indicator_ha_view_init();
+#endif
+
+#ifdef PAGES_H
+	pages_register_all();
 #endif
 
 #ifdef WIFI_H
 	indicator_wifi_view_init();
-#endif
-
-#ifdef HA_H
-	indicator_ha_view_init();
 #endif
 
 #ifdef SETTINGS_H

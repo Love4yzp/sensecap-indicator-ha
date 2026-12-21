@@ -105,14 +105,15 @@ class TestSwitchPublish(unittest.TestCase):
 class TestSwitchScreenDeliveryState(unittest.TestCase):
     def setUp(self):
         self.source = (
-            ROOT / "main" / "ha" / "ha_switch_screen.c"
+            ROOT / "main" / "ha" / "ha_control_binding.c"
         ).read_text(encoding="utf-8")
         self.header = (
-            ROOT / "main" / "ha" / "ha_switch_screen.h"
+            ROOT / "main" / "ha" / "ha_control_binding.h"
         ).read_text(encoding="utf-8")
 
     def test_screen_owns_model_and_publish_result_subscriptions(self):
         self.assertNotIn("ha_switch_screen_update", self.header)
+        self.assertNotIn("ha_control_binding_update", self.header)
         self.assertIn("VIEW_EVENT_HA_SWITCH_SET", self.source)
         self.assertIn(
             "VIEW_EVENT_HA_SWITCH_PUBLISH_RESULT", self.source
@@ -170,8 +171,8 @@ class TestSwitchEventContract(unittest.TestCase):
         config = (
             ROOT / "main" / "home_assistant_config.h"
         ).read_text(encoding="utf-8")
-        screen = (
-            ROOT / "main" / "ha" / "ha_switch_screen.c"
+        binding = (
+            ROOT / "main" / "ha" / "ha_control_binding.c"
         ).read_text(encoding="utf-8")
 
         defaults = config.split(
@@ -190,12 +191,12 @@ class TestSwitchEventContract(unittest.TestCase):
             "static const int "
             "switch_defaults[CONFIG_HA_SWITCH_ENTITY_NUM] =\n"
             "    CONFIG_SWITCH_DEFAULT_VALUES;",
-            screen,
+            binding,
         )
         self.assertIn(
             "ha_switch_sync_init(\n"
             "        &slot->sync, switch_defaults[slot->index]);",
-            screen,
+            binding,
         )
 
     def test_core_snapshots_seed_ui_and_reconnect_without_nvs(self):
@@ -264,6 +265,9 @@ class TestSwitchEventContract(unittest.TestCase):
 
         self.assertNotIn('#include "lv_port.h"', self.controller)
         self.assertNotIn('#include "ha_switch_screen.h"', header)
+        self.assertNotIn('#include "ha_control_binding.h"', header)
+        self.assertNotIn('#include "ha_switch_screen.h"', self.controller)
+        self.assertNotIn('#include "ha_control_binding.h"', self.controller)
         self.assertNotIn("ha_switch_attach_screen", self.controller)
         self.assertNotIn("ha_switch_attach_screen", header)
         self.assertIn("mqtt_publish_enqueue", self.controller)

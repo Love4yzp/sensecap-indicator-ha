@@ -26,7 +26,8 @@ touchscreen.
 - NVS-backed Wi-Fi, transport, and display settings; runtime entity state stays in RAM
 - Optional fixed Noise PSK for Native; plaintext mode has an explicit security risk
 - Serial commands for Native/MQTT configuration and diagnostics
-- Desktop simulator for UI work without hardware
+- Customizable LVGL 9 Flex/Grid business pages (`main/pages/`) separated from a frozen infrastructure base
+- Desktop SDL2 simulator (`./dev sim`, `./dev sim-shot`) for hardware-free UI iteration
 
 ## Install
 
@@ -85,7 +86,8 @@ The RP2040 sends sensor data to the ESP32-S3 over a COBS-framed UART link at
 115200 baud. Sensor drivers stay on the RP2040.
 
 See [`main/ARCHITECTURE.md`](main/ARCHITECTURE.md) for module boundaries and
-runtime details.
+runtime details, and [`docs/customize-template.md`](docs/customize-template.md)
+for customizing business pages, entities, colors, icons, and fonts.
 
 ## Home Assistant: Native API and MQTT
 
@@ -272,11 +274,26 @@ Native PSK per device. Before reselling or disposing of the device, run
 
 ## Development
 
-Run the host checks before building or opening a pull request:
+Run the host checks (including architecture rules, layout/font parity, and
+headless simulator smoke) before building or opening a pull request:
 
 ```bash
-python3 scripts/dev_check.py --skip-build
+SIM_SMOKE_REQUIRE=1 python3 scripts/dev_check.py --skip-build
 ```
+
+Run and capture the 480×480 desktop simulator with `./dev`:
+
+```bash
+./dev sim                  # build and launch interactive SDL2 simulator
+./dev sim --tile 1         # jump directly to a tile
+./dev sim --settings       # open Settings modal on startup
+./dev sim-shot             # render headless PNGs to sim/build/screenshots/
+```
+
+To customize business pages, Home Assistant entities, palette tokens, icons, or
+custom/CJK subset fonts, follow [`docs/customize-template.md`](docs/customize-template.md).
+Scaffold a new Flex/Grid tile page with `./scripts/new_page.sh <name>` and add
+one entry in `main/pages/pages.c`.
 
 For separate client-level Native verification, install the pinned dependencies
 from `scripts/requirements-native-api-integration.txt` in an isolated environment,
@@ -293,14 +310,6 @@ and optional wrong-key/plaintext rejection. It does not itself validate mDNS or
 the Home Assistant UI. Keep its 46.6.0 client results distinct from the real-HA
 Container 2026.9.1 path. Both sets of completed checks—and the scenarios still
 untested—are linked from the [current acceptance record](docs/stability/hardware-smoke-checklist.md#current-nativeha-acceptance-result-2026-11-03).
-
-Build the desktop simulator with:
-
-```bash
-cmake -S sim -B sim/build
-cmake --build sim/build -j4
-./sim/build/sensecap_sim
-```
 
 GitHub CI runs host checks and clean builds for both chips on pull requests and
 pushes to `main`. After a successful `main` push, the configured auto-tag job

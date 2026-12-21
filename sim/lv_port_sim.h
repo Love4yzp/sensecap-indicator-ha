@@ -1,7 +1,10 @@
 #pragma once
 
-/* Initialize SDL2 window (480×800) and LVGL display + mouse indev. */
-void lv_port_sim_init(void);
+#include <stdbool.h>
 
-/* Block until the SDL2 window is closed, calling lv_timer_handler() each tick. */
-void lv_port_sim_run(void);
+/* Initialize SDL2 window (480x480) and LVGL display + input devices. */
+bool lv_port_sim_init(void);
+
+/* Run interactive loop (blocks until SDL_QUIT) or capture SIM_SCREENSHOT and
+ * return 0 on success / non-zero on error. */
+int lv_port_sim_run(void);

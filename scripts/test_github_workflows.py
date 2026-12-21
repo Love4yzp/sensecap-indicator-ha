@@ -55,6 +55,23 @@ class GithubWorkflowTests(unittest.TestCase):
         for action in uses:
             self.assertRegex(action, r"^[^@]+@[0-9a-f]{40}$")
 
+    def test_host_job_installs_sdl2_and_requires_sim_smoke(self) -> None:
+        workflow = WORKFLOW.read_text(encoding="utf-8")
+        host = workflow.split("\n  host:\n", 1)[1].split("\n  esp32:\n", 1)[0]
+
+        self.assertIn("cmake", host)
+        self.assertIn("pkg-config", host)
+        self.assertIn("libsdl2-dev", host)
+        self.assertIn("SIM_SMOKE_REQUIRE=1", host)
+        self.assertIn("python3 scripts/dev_check.py --skip-build", host)
+        self.assertRegex(
+            host,
+            r"SIM_SMOKE_REQUIRE=1\s+python3\s+scripts/dev_check\.py\s+--skip-build",
+        )
+        self.assertIn("actions/cache@", host)
+        self.assertIn("lvgl-v9.6.0", host)
+        self.assertIn("LVGL_DIR=", host)
+
     def test_auto_tag_job_is_main_only_and_preserves_release_boundary(self) -> None:
         workflow = WORKFLOW.read_text(encoding="utf-8")
         jobs = workflow.split("\njobs:\n", 1)[1]

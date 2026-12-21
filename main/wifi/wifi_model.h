@@ -26,6 +26,13 @@ static inline void wifi_model_state_got_ip(struct view_data_wifi_st *st)
     st->has_ip = true;
 }
 
+static inline void wifi_model_state_lost_ip(struct view_data_wifi_st *st)
+{
+    st->has_ip = false;
+    st->is_network = false;
+    memset(st->ip, 0, sizeof(st->ip));
+}
+
 static inline void wifi_model_state_disconnected(
     struct view_data_wifi_st *st, bool retrying)
 {
@@ -33,6 +40,7 @@ static inline void wifi_model_state_disconnected(
     st->is_connecting = retrying;
     st->has_ip = false;
     st->is_network = false;
+    memset(st->ip, 0, sizeof(st->ip));
 }
 
 int indicator_wifi_model_init(void);

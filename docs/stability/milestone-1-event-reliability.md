@@ -51,7 +51,7 @@ the payload only while its subscribed handler is running.
 | --- | --- | --- | --- | --- |
 | `VIEW_EVENT_SCREEN_START` | Wi-Fi model, settings view | Wi-Fi, display, HA configuration views | `uint8_t` / `enum start_screen` | Critical command; bounded enqueue with explicit rejection. |
 | `VIEW_EVENT_TIME` | currently unused | currently unused | `bool` | Replaceable state. |
-| `VIEW_EVENT_WIFI_ST` | Wi-Fi callbacks/task | Wi-Fi view, MQTT controller, HA MQTT controller, Native API | `struct view_data_wifi_st` | Replaceable state, one latest value. `has_ip` gates LAN transports; `is_network` is only the WAN ping result. |
+| `VIEW_EVENT_WIFI_ST` | Wi-Fi callbacks/task | Wi-Fi view, settings view, MQTT controller, HA MQTT controller, Native API | `struct view_data_wifi_st` | Replaceable state, one latest value. `has_ip` gates LAN transports; `ip` carries the NUL-terminated IPv4 string (`""` when `!has_ip`); `is_network` is only the WAN ping result. |
 | `VIEW_EVENT_CITY` | currently unused | currently unused | documented city value | Replaceable state. |
 | `VIEW_EVENT_SENSOR_DATA` | RP2040 UART parser via sensor model | Sensor view and HA sensor/Core adapter | `struct view_data_sensor_data` | Replaceable state, latest value per sensor type. |
 | Sensor history events | currently unused | currently unused | trigger/history payload per existing manifest | Replaceable state per event. |

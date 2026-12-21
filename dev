@@ -2,7 +2,8 @@
 # Single entry point for the SenseCAP Indicator firmware tooling.
 #
 #   ./dev build | fullclean | flash | monitor -> ESP32-S3 (ESP-IDF)
-#   ./dev rp2040 build | upload | monitor   -> RP2040 coprocessor (PlatformIO)
+#   ./dev rp2040 build | upload | monitor     -> RP2040 coprocessor (PlatformIO)
+#   ./dev sim | sim-shot                      -> PC simulator (CMake + SDL2)
 #
 # ESP-IDF activation: only the ESP32-S3 commands need it. If `idf.py` is not
 # already on PATH, this sources ESP-IDF from $IDF_PATH (set in your shell
