@@ -2,7 +2,7 @@
 #include <string.h>
 
 #include "ha.h"
-#include "ha_switch_screen.h"
+#include "ha_control_binding.h"
 #include "ha_tls.h"
 #include "home_assistant_config.h"
 #include "mqtt.h"
@@ -265,6 +265,6 @@ int indicator_ha_model_init(void)
 int indicator_ha_view_init(void)
 {
     ha_config_view_init();
-    ha_switch_screen_create();
+    ha_control_binding_init();
     return ESP_OK;
 }
