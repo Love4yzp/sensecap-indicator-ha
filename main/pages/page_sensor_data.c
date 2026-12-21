@@ -4,26 +4,36 @@
 #include "esp_log.h"
 #include "home_assistant_config.h"
 #include "lv_port.h"
+#include "page_style.h"
 #include "view_data.h"
 #include "view_event.h"
 
 #include <stdbool.h>
 #include <stddef.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <string.h>
 
 #define SENSOR_BUF_SIZE 32
 
-#define SENSOR_CARD_WIDTH  214
-#define SENSOR_CARD_HEIGHT 164
-
 LV_IMAGE_DECLARE(ui_img_ic_temp_png);
 LV_IMAGE_DECLARE(ui_img_ic_hum_png);
 LV_IMAGE_DECLARE(ui_img_ic_tvoc_png);
 LV_IMAGE_DECLARE(ui_img_ic_co2_png);
-LV_FONT_DECLARE(ui_font_font0);
 
 static const char *TAG = "page_sensor_data";
+
+static const int32_t k_sensor_col_dsc[] = {
+    LV_GRID_FR(1),
+    LV_GRID_FR(1),
+    LV_GRID_TEMPLATE_LAST,
+};
+
+static const int32_t k_sensor_row_dsc[] = {
+    UI_CARD_HEIGHT_LG,
+    UI_CARD_HEIGHT_LG,
+    LV_GRID_TEMPLATE_LAST,
+};
 
 typedef struct {
     enum sensor_data_type type;
@@ -31,8 +41,6 @@ typedef struct {
     const char *name;
     const char *unit;
     uint32_t accent_color;
-    int32_t x;
-    int32_t y;
 } sensor_card_spec_t;
 
 static const sensor_card_spec_t k_sensor_card_specs[] = {
@@ -41,36 +49,28 @@ static const sensor_card_spec_t k_sensor_card_specs[] = {
         .icon = &ui_img_ic_temp_png,
         .name = "Temp",
         .unit = CONFIG_SENSOR1_UI_UNIT,
-        .accent_color = 0xECBF41,
-        .x = 22,
-        .y = 96,
+        .accent_color = UI_COLOR_TEMP,
     },
     {
         .type = SHT41_SENSOR_HUMIDITY,
         .icon = &ui_img_ic_hum_png,
         .name = "Humidity",
         .unit = "%",
-        .accent_color = 0x52AAE5,
-        .x = 244,
-        .y = 96,
+        .accent_color = UI_COLOR_HUM,
     },
     {
         .type = SGP40_SENSOR_TVOC,
         .icon = &ui_img_ic_tvoc_png,
         .name = "tVOC",
         .unit = "index",
-        .accent_color = 0xD76D46,
-        .x = 22,
-        .y = 268,
+        .accent_color = UI_COLOR_TVOC,
     },
     {
         .type = SCD41_SENSOR_CO2,
         .icon = &ui_img_ic_co2_png,
         .name = "CO2",
         .unit = "ppm",
-        .accent_color = 0x4F9E52,
-        .x = 244,
-        .y = 268,
+        .accent_color = UI_COLOR_CO2,
     },
 };
 
@@ -107,73 +107,6 @@ static void _format_sensor_data(
             break;
     }
     snprintf(buf, buf_size, format_style, data);
-}
-
-static void _create_header(lv_obj_t *tile)
-{
-    lv_obj_t *header = lv_obj_create(tile);
-    lv_obj_set_size(header, 480, 85);
-    lv_obj_set_pos(header, 0, 0);
-    lv_obj_remove_flag(header, LV_OBJ_FLAG_SCROLLABLE);
-    lv_obj_set_style_bg_opa(header, LV_OPA_TRANSP, LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_border_width(header, 0, LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_pad_all(header, 0, LV_PART_MAIN | LV_STATE_DEFAULT);
-
-    lv_obj_t *title = lv_label_create(header);
-    lv_label_set_text(title, "Home Assistant Data");
-    lv_obj_set_style_text_color(title, lv_color_hex(0xFFFFFF), LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_text_opa(title, LV_OPA_COVER, LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_text_align(title, LV_TEXT_ALIGN_CENTER, LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_text_font(title, &ui_font_font0, LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_center(title);
-}
-
-static void _create_card(lv_obj_t *tile, const sensor_card_spec_t *spec)
-{
-    lv_color_t accent = lv_color_hex(spec->accent_color);
-
-    lv_obj_t *card = lv_obj_create(tile);
-    lv_obj_set_size(card, SENSOR_CARD_WIDTH, SENSOR_CARD_HEIGHT);
-    lv_obj_set_pos(card, spec->x, spec->y);
-    lv_obj_remove_flag(card, LV_OBJ_FLAG_SCROLLABLE);
-    lv_obj_set_style_radius(card, 12, LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_bg_color(card, lv_color_hex(0x282828), LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_bg_opa(card, LV_OPA_COVER, LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_border_width(card, 0, LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_pad_all(card, 0, LV_PART_MAIN | LV_STATE_DEFAULT);
-
-    lv_obj_t *icon = lv_image_create(card);
-    lv_image_set_src(icon, spec->icon);
-    lv_obj_set_pos(icon, 69, 22);
-    lv_obj_remove_flag(icon, LV_OBJ_FLAG_SCROLLABLE);
-
-    lv_obj_t *data = lv_label_create(card);
-    lv_obj_set_width(data, 100);
-    lv_obj_set_height(data, LV_SIZE_CONTENT);
-    lv_obj_set_pos(data, 11, 79);
-    lv_label_set_text(data, "N/A");
-    lv_obj_set_style_text_color(data, accent, LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_text_opa(data, LV_OPA_COVER, LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_text_align(data, LV_TEXT_ALIGN_RIGHT, LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_text_font(data, &lv_font_montserrat_26, LV_PART_MAIN | LV_STATE_DEFAULT);
-
-    lv_obj_t *unit = lv_label_create(card);
-    lv_label_set_text(unit, spec->unit);
-    lv_obj_set_style_text_color(unit, accent, LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_text_opa(unit, LV_OPA_COVER, LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_text_font(unit, &lv_font_montserrat_24, LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_align(unit, LV_ALIGN_BOTTOM_RIGHT, -18, -53);
-
-    lv_obj_t *name = lv_label_create(card);
-    lv_label_set_text(name, spec->name);
-    lv_obj_set_align(name, LV_ALIGN_BOTTOM_MID);
-    lv_obj_set_y(name, -5);
-    lv_obj_set_style_text_color(name, lv_color_hex(0x9E9E9E), LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_text_opa(name, LV_OPA_COVER, LV_PART_MAIN | LV_STATE_DEFAULT);
-    lv_obj_set_style_text_font(name, &lv_font_montserrat_18, LV_PART_MAIN | LV_STATE_DEFAULT);
-
-    s_sensor_labels[spec->type] = data;
-    lv_obj_add_event_cb(data, _on_label_delete, LV_EVENT_DELETE, &s_sensor_labels[spec->type]);
 }
 
 static void _on_sensor_data(
@@ -215,9 +148,44 @@ void page_sensor_data_create(lv_obj_t *tile)
     }
 
     memset(s_sensor_labels, 0, sizeof(s_sensor_labels));
-    _create_header(tile);
+
+    lv_obj_t *content = page_create_shell(tile, "Home Assistant Data");
+    if (content == NULL) {
+        ESP_LOGE(TAG, "failed to create sensor data shell");
+        return;
+    }
+    lv_obj_set_grid_dsc_array(content, k_sensor_col_dsc, k_sensor_row_dsc);
+
     for (size_t i = 0; i < sizeof(k_sensor_card_specs) / sizeof(k_sensor_card_specs[0]); i++) {
-        _create_card(tile, &k_sensor_card_specs[i]);
+        const sensor_card_spec_t *spec = &k_sensor_card_specs[i];
+        lv_obj_t *value_label = NULL;
+        lv_obj_t *card = page_create_sensor_card(
+            content,
+            spec->icon,
+            spec->name,
+            spec->unit,
+            lv_color_hex(spec->accent_color),
+            &value_label);
+        if (card == NULL) {
+            continue;
+        }
+        lv_obj_set_grid_cell(
+            card,
+            LV_GRID_ALIGN_STRETCH,
+            (int32_t)(i % 2),
+            1,
+            LV_GRID_ALIGN_STRETCH,
+            (int32_t)(i / 2),
+            1);
+
+        if (value_label != NULL) {
+            s_sensor_labels[spec->type] = value_label;
+            lv_obj_add_event_cb(
+                value_label,
+                _on_label_delete,
+                LV_EVENT_DELETE,
+                &s_sensor_labels[spec->type]);
+        }
     }
 }
 
