@@ -16,10 +16,10 @@
 /* View init functions — called directly instead of via indicator_view.c */
 #include "nav/nav.h"
 #include "display/display_view.h"
-#include "sensor/sensor_view.h"
+#include "ha/ha_control_binding.h"
+#include "pages/pages.h"
 #include "settings/settings_view.h"
 #include "wifi/wifi_view.h"
-#include "ha/ha_switch_screen.h"
 
 #include "mock/mock_sensors.h"
 
@@ -35,13 +35,21 @@ static void apply_sim_tile_env(void)
         return;
     }
 
+    int tile_count = nav_get_tile_count();
+    if (tile_count <= 0) {
+        fprintf(stderr,
+                "[sim] ignoring SIM_TILE='%s' (no tiles registered)\n",
+                sim_tile);
+        return;
+    }
+
     char *end = NULL;
     long tile_idx = strtol(sim_tile, &end, 10);
     if (end == sim_tile || *end != '\0' ||
-        tile_idx < 0 || tile_idx >= NAV_TILE_COUNT) {
+        tile_idx < 0 || tile_idx >= tile_count) {
         fprintf(stderr,
                 "[sim] ignoring invalid SIM_TILE='%s' (expected 0..%d)\n",
-                sim_tile, NAV_TILE_COUNT - 1);
+                sim_tile, tile_count - 1);
         return;
     }
 
@@ -77,9 +85,9 @@ int main(void)
     /* 3. Init view layer (hardware-free UI domains) */
     nav_init();
     indicator_display_view_init();
-    view_sensor_init();
+    ha_control_binding_init();
+    pages_register_all();
     indicator_wifi_view_init();
-    ha_switch_screen_create();
     settings_view_init();
 
     apply_sim_tile_env();

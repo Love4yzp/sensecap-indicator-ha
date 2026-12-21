@@ -23,4 +23,6 @@
 
 #include "ha.h"
 
+#include "pages.h"
+
 #endif /*INDICATOR_INCLUDES_H*/

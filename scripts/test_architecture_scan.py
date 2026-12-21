@@ -8,7 +8,10 @@ import unittest
 from architecture_scan import (
     LVGL_CALL_RE,
     ROOT,
+    is_view_file,
     mask_c_non_code,
+    scan_ha_switch_squareline_bindings,
+    scan_page_boundary_imports,
     scan_view_event_seam,
 )
 
@@ -196,6 +199,155 @@ const char *example = "#include \\"wifi_scan_worker_adapter.h\\"";
         ]
         self.assertEqual(len(findings), 1)
         self.assertEqual(findings[0].line, 4)
+
+
+class PageBoundaryAndBindingScanTests(unittest.TestCase):
+    def test_view_file_patterns_cover_pages_and_ha_control_binding_only(self) -> None:
+        for allowed in (
+            "main/pages/pages.c",
+            "main/pages/pages.h",
+            "main/pages/page_sensor_data.c",
+            "main/pages/page_ha_ctrl.c",
+            "main/pages/page_ha_mix.c",
+            "main/pages/page_custom.c",
+            "main/ha/ha_control_binding.c",
+            "main/ha/ha_control_binding.h",
+        ):
+            with self.subTest(allowed=allowed):
+                self.assertTrue(is_view_file(ROOT / allowed))
+
+        for non_view in (
+            "main/ha/entity_core.c",
+            "main/ha/ha_switch.c",
+            "main/ha/ha_sensor.c",
+            "main/ha/ha_mqtt.c",
+            "main/ha/native_api_server.c",
+            "main/sensor/sensor_model.c",
+            "main/wifi/wifi_model.c",
+        ):
+            with self.subTest(non_view=non_view):
+                self.assertFalse(is_view_file(ROOT / non_view))
+
+    def test_squareline_binding_scan_covers_control_binding_and_all_pages(self) -> None:
+        for rel_path in (
+            "main/ha/ha_control_binding.c",
+            "main/pages/page_ha_ctrl.c",
+            "main/pages/page_ha_mix.c",
+            "main/pages/page_custom.c",
+        ):
+            with self.subTest(path=rel_path, kind="include"):
+                findings = []
+                scan_ha_switch_squareline_bindings(
+                    ROOT / rel_path, '#include "ui/ui_helpers.h"\n', findings
+                )
+                self.assertEqual(
+                    [f.rule for f in findings], ["ha-switch-squareline-binding"]
+                )
+
+            with self.subTest(path=rel_path, kind="global"):
+                findings = []
+                scan_ha_switch_squareline_bindings(
+                    ROOT / rel_path, "lv_obj_add_state(ui_switch1, 0);\n", findings
+                )
+                self.assertEqual(
+                    [f.rule for f in findings], ["ha-switch-squareline-binding"]
+                )
+
+            with self.subTest(path=rel_path, kind="non_code_ignored"):
+                findings = []
+                scan_ha_switch_squareline_bindings(
+                    ROOT / rel_path,
+                    '// #include "ui.h"\n/* ui_switch1 */\n',
+                    findings,
+                )
+                self.assertEqual(findings, [])
+
+    def test_nav_rejects_pages_and_ha_includes(self) -> None:
+        forbidden_includes = (
+            '#include "pages/pages.h"\n',
+            '#include "../pages/page_sensor_data.h"\n',
+            '#include "pages.h"\n',
+            '#include "page_ha_ctrl.h"\n',
+            '#include "ha/ha.h"\n',
+            '#include "../ha/ha_control_binding.h"\n',
+            '#include "ha_control_binding.h"\n',
+            '#include "ha_mqtt.h"\n',
+            '#include "entity_core.h"\n',
+            '#include "native_api.h"\n',
+        )
+        for nav_file in ("main/nav/nav.h", "main/nav/nav.c"):
+            for include in forbidden_includes:
+                with self.subTest(nav_file=nav_file, include=include.strip()):
+                    findings = []
+                    scan_page_boundary_imports(ROOT / nav_file, include, findings)
+                    self.assertEqual(
+                        [f.rule for f in findings], ["page-boundary-import"]
+                    )
+
+            with self.subTest(nav_file=nav_file, kind="allowed"):
+                findings = []
+                scan_page_boundary_imports(
+                    ROOT / nav_file,
+                    '#include "nav.h"\n#include "lvgl.h"\n#include "lv_port.h"\n'
+                    '#include "sdkconfig.h"\n#include "esp_log.h"\n',
+                    findings,
+                )
+                self.assertEqual(findings, [])
+
+    def test_pages_reject_hardware_and_transport_internals(self) -> None:
+        forbidden_includes = (
+            '#include "mqtt_client.h"\n',
+            '#include "esp_wifi.h"\n',
+            '#include "esp_netif.h"\n',
+            '#include "bsp_board.h"\n',
+            '#include <bsp_btn.h>\n',
+            '#include "driver/gpio.h"\n',
+            '#include <driver/uart.h>\n',
+            '#include "native_api.h"\n',
+            '#include "ha/native_api_server.h"\n',
+            '#include "entity_core.h"\n',
+            '#include "../ha/entity_core.h"\n',
+        )
+        for page_file in (
+            "main/pages/pages.c",
+            "main/pages/page_sensor_data.c",
+            "main/pages/page_ha_ctrl.c",
+            "main/pages/page_ha_mix.h",
+        ):
+            for include in forbidden_includes:
+                with self.subTest(page_file=page_file, include=include.strip()):
+                    findings = []
+                    scan_page_boundary_imports(ROOT / page_file, include, findings)
+                    self.assertEqual(
+                        [f.rule for f in findings], ["page-boundary-import"]
+                    )
+
+            with self.subTest(page_file=page_file, kind="allowed"):
+                findings = []
+                scan_page_boundary_imports(
+                    ROOT / page_file,
+                    '#include "lvgl.h"\n#include "nav.h"\n#include "lv_port.h"\n'
+                    '#include "view_data.h"\n#include "view_event.h"\n'
+                    '#include "ha_control_binding.h"\n#include "home_assistant_config.h"\n'
+                    '#include "esp_log.h"\n#include "esp_err.h"\n',
+                    findings,
+                )
+                self.assertEqual(findings, [])
+
+    def test_page_boundary_ignores_comments_and_preserves_line_numbers(self) -> None:
+        source = """\
+// #include "mqtt_client.h"
+/* #include "driver/gpio.h" */
+const char *doc = "#include \\"entity_core.h\\"";
+
+#include "esp_wifi.h"
+"""
+        findings = []
+        scan_page_boundary_imports(
+            ROOT / "main/pages/page_custom.c", source, findings
+        )
+        self.assertEqual([f.rule for f in findings], ["page-boundary-import"])
+        self.assertEqual(findings[0].line, 5)
 
 
 if __name__ == "__main__":

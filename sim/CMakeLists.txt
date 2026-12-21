@@ -74,19 +74,20 @@ set(STUB_SOURCES
 # Do NOT include hardware-coupled model/*.c files.
 # sim/main.c initializes view_event and calls view init functions directly.
 file(GLOB ASSET_SOURCES "${FW_ROOT}/main/assets/*.c")
+file(GLOB PAGE_SOURCES CONFIGURE_DEPENDS "${FW_ROOT}/main/pages/*.c")
 
 set(UI_SOURCES
     ${FW_ROOT}/main/view_event/view_event.c
     ${FW_ROOT}/main/nav/nav.c
     ${FW_ROOT}/main/display/display_view.c
     ${FW_ROOT}/main/settings/settings_view.c
-    ${FW_ROOT}/main/sensor/sensor_view.c
     ${FW_ROOT}/main/ha/ha_switch_sync.c
-    ${FW_ROOT}/main/ha/ha_switch_screen.c
+    ${FW_ROOT}/main/ha/ha_control_binding.c
     ${FW_ROOT}/main/wifi/wifi_scan_ui_state.c
     ${FW_ROOT}/main/wifi/wifi_connect_screen.c
     ${FW_ROOT}/main/wifi/wifi_list_screen.c
     ${FW_ROOT}/main/wifi/wifi_view.c
+    ${PAGE_SOURCES}
     ${ASSET_SOURCES}
 )
 
@@ -116,6 +117,7 @@ target_include_directories(sensecap_sim PRIVATE
     ${FW_ROOT}/main
     ${FW_ROOT}/main/view_event
     ${FW_ROOT}/main/nav
+    ${FW_ROOT}/main/pages
     ${FW_ROOT}/main/ha
     ${FW_ROOT}/main/sensor
     ${FW_ROOT}/main/display
